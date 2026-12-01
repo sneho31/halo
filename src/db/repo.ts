@@ -205,3 +205,18 @@ export function getMeta(db: HaloDb, key: string): string | undefined {
 export function setMeta(db: HaloDb, key: string, value: string): void {
   db.insert(appMeta).values({ key, value }).onConflictDoUpdate({ target: appMeta.key, set: { value } }).run();
 }
+
+/* ---------------- reset ---------------- */
+
+/** Delete everything (demo "First launch"): tasks, sessions, fixed times, history, profile and preferences. */
+export function wipeAll(db: HaloDb): void {
+  db.transaction((tx) => {
+    tx.delete(changeItems).run();
+    tx.delete(changeSets).run();
+    tx.delete(sessions).run();
+    tx.delete(tasks).run();
+    tx.delete(commitments).run();
+    tx.delete(profile).run();
+    tx.delete(appMeta).run();
+  });
+}
