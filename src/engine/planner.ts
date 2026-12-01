@@ -7,11 +7,12 @@
 
 import type { Commitment, FitOption, Move, PlanInput, PlanResult, Profile, Session, Task, TaskType } from "./types";
 import {
-  MIN, MONTHS, WD_LONG, addDays, atMinutes, ceilTo, dayKey, daysBetween, floor15, fmtDur, partOfDay, round15, startOfDay, weekday,
+  MIN, MONTHS, WD_LONG, addDays, atMinutes, ceilTo, dayKey, dayOf, daysBetween, floor15, fmtDur, partOfDay, round15, startOfDay, weekday,
 } from "./time";
 
 export const FREEZE_MIN = 60;
 export const BREAK_MIN = 15;
+const MAX_TRIES = 16;        // making room: sessions it may try to move, so a phone never freezes on a huge plan
 export const MIN_SESSION = 15;
 const MAX_PER_DAY = 4;   // anti-fragmentation: sessions of one task in one day (C6)   // smallest slot on the 15-min grid
 
@@ -67,13 +68,22 @@ export function blocksOn(dayMs: number, p: Profile, commitments: Commitment[]): 
 }
 
 export function awakeOf(dayMs: number, p: Profile): Interval {
-  const sleep = p.sleep <= p.wake ? 1440 : Math.min(p.sleep, 1440);
-  return [atMinutes(dayMs, p.wake + WAKE_BUFFER_MIN), atMinutes(dayMs, sleep)];
+  const sleep = p.sleep <= p.wake ? 1440 + p.sleep : Math.min(p.sleep, 1440);   // past midnight: up to bedtime
+  // someone who wakes just before midnight has no plannable time that day: an empty window, never a backwards one
+  return [atMinutes(dayMs, Math.min(p.wake + WAKE_BUFFER_MIN, sleep)), atMinutes(dayMs, sleep)];
+}
+
+/** The fixed blocks of one waking day, from bedtime to bedtime: a 0:30 block belongs to the evening before it. */
+export function blocksOfDay(day: number, p: Profile, commitments: Commitment[]): Block[] {
+  if (p.sleep > p.wake) return blocksOn(day, p, commitments);
+  return [...blocksOn(day, p, commitments), ...blocksOn(addDays(day, 1), p, commitments)].filter((b) => dayOf(b.start, p) === day);
 }
 
 /** Blocked time used for planning: fixed blocks, with the commute after work added. */
 function cutsOn(dayMs: number, p: Profile, commitments: Commitment[]): Interval[] {
-  return blocksOn(dayMs, p, commitments).map((b) => [b.start, b.end + (b.kind === "work" ? COMMUTE_MIN * MIN : 0)] as Interval);
+  // a day that runs past midnight also meets the next calendar day's blocks
+  const blocks = p.sleep > p.wake ? blocksOn(dayMs, p, commitments) : [...blocksOn(dayMs, p, commitments), ...blocksOn(addDays(dayMs, 1), p, commitments)];
+  return blocks.map((b) => [b.start, b.end + (b.kind === "work" ? COMMUTE_MIN * MIN : 0)] as Interval);
 }
 
 function subtract(base: Interval[], cut: Interval[]): Interval[] {
@@ -134,7 +144,8 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
     return capCache.get(k)!;
   };
   const load = new Map<string, number>();
-  const addLoad = (s: Session) => { const k = dayKey(s.start); load.set(k, (load.get(k) ?? 0) + lenMin(s)); };
+  const keyOf = (s: Session) => dayKey(dayOf(s.start, p));
+  const addLoad = (s: Session) => { const k = keyOf(s); load.set(k, (load.get(k) ?? 0) + lenMin(s)); };
   const kept: Session[] = [];
   const candidates: Session[] = [];
 
@@ -147,12 +158,12 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
     candidates.push(s);
   }
 
-  const activeOn = (day: number) => kept.filter((s) => isActive(s) && dayKey(s.start) === dayKey(day));
+  const activeOn = (day: number) => kept.filter((s) => isActive(s) && keyOf(s) === dayKey(day));
 
   if (opts.keepExisting) {
     for (const s of candidates) {
       const t = taskMap.get(s.taskId)!;
-      const day = startOfDay(s.start);
+      const day = dayOf(s.start, p);
       const [a0, a1] = awakeOf(day, p);
       const ok = s.start >= earliest && s.end <= t.deadline && s.start >= a0 && s.end <= a1
         && !cutsOn(day, p, inp.commitments).some(([b0, b1]) => overlap(s.start, s.end, b0, b1))
@@ -164,7 +175,7 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
 
   const findSlot = (day: number, len: number, t: Task, exact = false): { start: number; end: number; preferred: boolean } | null => {
     const [a0, a1] = awakeOf(day, p);
-    const lo = Math.max(a0, startOfDay(earliest) === day ? earliest : a0);
+    const lo = Math.max(a0, dayOf(earliest, p) === day ? earliest : a0);
     const hi = Math.min(a1, t.deadline);
     const mn = minLen(t.type);
     if (hi - lo < mn * MIN) return null;
@@ -203,8 +214,8 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
     const plannedMin = kept.filter((s) => s.taskId === t.id && isActive(s)).reduce((a, s) => a + lenMin(s), 0);
     const need = round15(corrected(t) - t.doneMin - plannedMin);
     if (need < 15) continue;
-    const firstDay = startOfDay(earliest);
-    const lastDay = startOfDay(t.deadline - 1);
+    const firstDay = dayOf(earliest, p);
+    const lastDay = dayOf(t.deadline - 1, p);
     const n = daysBetween(firstDay, lastDay) + 1;
     if (n <= 0) { unplaced[t.id] = need; continue; }
     const days = Array.from({ length: n }, (_, i) => addDays(firstDay, i));
@@ -328,14 +339,14 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
   for (const { s, t, ctx, idx, of } of created) {
     const own = kept.filter((x) => x.taskId === t.id && isActive(x)).sort((a, b) => a.start - b.start);
     const isLast = own[own.length - 1]?.id === s.id;
-    const daysEarly = daysBetween(s.start, t.deadline - 1);
-    const spreadDays = new Set(own.map((x) => dayKey(x.start))).size;
-    const dayLoad = load.get(dayKey(s.start)) ?? 0;
-    const dayCap = cap(startOfDay(s.start));
+    const daysEarly = daysBetween(dayOf(s.start, p), dayOf(t.deadline - 1, p));
+    const spreadDays = new Set(own.map(keyOf)).size;
+    const dayLoad = load.get(keyOf(s)) ?? 0;
+    const dayCap = cap(dayOf(s.start, p));
     if (t.sessions && idx) s.reason = `Session ${idx} of ${of ?? t.sessions}, as you chose. Spread so no day goes over ${fmtDur(p.dailyLimit)}.`;
     else if (idx && of) s.reason = `Session ${idx} of ${of}. ${fmtDur(lenMin(s))} is a good length for ${t.type === "routine" ? "quick jobs" : t.type === "learning" ? "learning" : "focus work"}.`;
     else if (ctx.fullBefore != null) s.reason = `${WD_LONG[weekday(ctx.fullBefore)]} was full: ${fmtDur(cap(ctx.fullBefore))} of ${fmtDur(cap(ctx.fullBefore))} planned.`;
-    else if (isLast && daysEarly >= 1 && own.length > 1) s.reason = `Finishes ${WD_LONG[weekday(s.start)]}, ${daysEarly} day${daysEarly > 1 ? "s" : ""} before the deadline.`;
+    else if (isLast && daysEarly >= 1 && own.length > 1) s.reason = `Finishes ${WD_LONG[weekday(dayOf(s.start, p))]}, ${daysEarly} day${daysEarly > 1 ? "s" : ""} before the deadline.`;
     else if (ctx.preferred) s.reason = `${p.chronotype === "evening" ? "Evening" : "Morning"} is your best time for focus work.`;
     else if (spreadDays > 1) s.reason = `Spread over ${spreadDays} days so no day goes over ${fmtDur(p.dailyLimit)}.`;
     else s.reason = `Your next free time after ${partOfDay(s.start) === "Evening" ? "work" : "your fixed plans"}.`;
@@ -348,6 +359,54 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
   }
 
   return { sessions: kept.sort((a, b) => a.start - b.start), unplaced };
+}
+
+/**
+ * Make room for a task that does not fit: sessions of tasks due later give way, as few as possible.
+ * Pinned, started and very near sessions never move, nor do sessions of urgent tasks, and no other task may
+ * lose planned time. Null when moving things would not help.
+ */
+export function makeRoom(inp: PlanInput, taskId: string): { sessions: Session[]; unplaced: number; moved: Move[] } | null {
+  const task = inp.tasks.find((t) => t.id === taskId);
+  if (!task) return null;
+  const frozen = inp.now + FREEZE_MIN * MIN;
+  const free = (s: Session) => s.state === "planned" && !s.pinned && s.start >= frozen;
+  const base = planAll(inp, { keepExisting: true });
+  const others = inp.tasks.filter((t) => t.id !== taskId && !t.done);
+  const left = (r: PlanResult) => r.unplaced[taskId] ?? 0;
+  const harmless = (r: PlanResult) => others.every((t) => (r.unplaced[t.id] ?? 0) <= (base.unplaced[t.id] ?? 0));
+  // the task's own sessions are placed again too, so it is not left in pieces around the old plan
+  const fixed = inp.sessions.filter((s) => s.taskId !== taskId || !free(s));
+  const without = (gone: Set<string>) => planAll({ ...inp, sessions: fixed.filter((s) => !gone.has(s.id)) }, { keepExisting: true });
+
+  const due = new Map(others.filter((t) => !t.urgent && t.deadline > task.deadline).map((t) => [t.id, t.deadline]));
+  const candidates = fixed.filter((s) => due.has(s.taskId) && free(s) && s.start < task.deadline)
+    .sort((a, b) => due.get(b.taskId)! - due.get(a.taskId)! || b.start - a.start)
+    .slice(0, MAX_TRIES);
+  const gone = new Set<string>();
+  let best = without(gone);
+  if (!harmless(best)) return null;
+  for (const s of candidates) {
+    if (!left(best)) break;
+    gone.add(s.id);
+    const r = without(gone);
+    if (harmless(r) && left(r) <= left(best)) best = r;
+    else gone.delete(s.id);
+  }
+  if (left(best) >= left(base)) return null;
+  // put back every session whose move turned out not to be needed
+  for (const id of [...gone]) {
+    gone.delete(id);
+    const r = without(gone);
+    if (harmless(r) && left(r) <= left(best)) best = r;
+    else gone.add(id);
+  }
+  // a session that ended up at the same time did not move: keep its identity
+  const same = new Map(inp.sessions.map((s) => [`${s.taskId} ${s.start} ${s.end} ${s.state}`, s]));
+  const sessions = best.sessions.map((s) => same.get(`${s.taskId} ${s.start} ${s.end} ${s.state}`) ?? s);
+  const moved = diffPlans(inp.sessions, sessions, inp.tasks, inp.now).filter((m) => m.taskId !== taskId)
+    .map((m) => ({ ...m, why: `Made room for ${task.title}, which is due sooner.` }));
+  return { sessions, unplaced: left(best), moved };
 }
 
 /** Compare two plans and list the sessions that moved (pairs removed and new sessions of the same task). */
@@ -372,8 +431,8 @@ export function diffPlans(before: Session[], after: Session[], tasks: Task[], no
 /** Ways to make a task fit when the plan comes up short (UX principle T8). Each option is checked by re-planning. */
 export function fitOptions(inp: PlanInput, task: Task, shortfall: number): FitOption[] {
   const earliest = ceilTo(inp.now + 15 * MIN, 15);
-  const first = startOfDay(earliest);
-  const n = daysBetween(first, startOfDay(task.deadline - 1)) + 1;
+  const first = dayOf(earliest, inp.profile);
+  const n = daysBetween(first, dayOf(task.deadline - 1, inp.profile)) + 1;
   const days = Array.from({ length: Math.max(0, n) }, (_, i) => addDays(first, i));
   const p = inp.profile;
   const out: FitOption[] = [];
@@ -433,10 +492,10 @@ export function startNowSession(inp: PlanInput, task: Task): Session | null {
   const need = Math.max(15, corrected(task) - task.doneMin);
   const end = start + need * MIN;
   if (end > task.deadline || need > SESSION_LEN[task.type].max) return null;
-  const day = startOfDay(start);
+  const day = dayOf(start, inp.profile);
   const [, a1] = awakeOf(day, inp.profile);
   if (end > a1) return null;
-  if (blocksOn(day, inp.profile, inp.commitments).some((b) => overlap(start, end, b.start, b.end))) return null;
+  if (blocksOn(day, inp.profile, inp.commitments).concat(blocksOn(addDays(day, 1), inp.profile, inp.commitments)).some((b) => overlap(start, end, b.start, b.end))) return null;
   if (inp.sessions.some((s) => isActive(s) && overlap(start, end, s.start, s.end))) return null;
   return { id: newId(), taskId: task.id, start, end, state: "started", reason: "You chose to do it now.", more: [] };
 }
@@ -469,9 +528,9 @@ export function moveSlots(inp: PlanInput, id: string, stepMin = 30): SlotDay[] {
   const earliest = ceilTo(inp.now + 15 * MIN, 15);
   const others = inp.sessions.filter((s) => s.id !== id && isActive(s));
   const out: SlotDay[] = [];
-  for (let day = startOfDay(earliest); day < t.deadline; day = addDays(day, 1)) {
+  for (let day = dayOf(earliest, inp.profile); day < t.deadline; day = addDays(day, 1)) {
     const { capacity, rest } = dayCapacity(day, inp);
-    const mine = others.filter((s) => startOfDay(s.start) === day);
+    const mine = others.filter((s) => dayOf(s.start, inp.profile) === day);
     const load = mine.reduce((a, s) => a + lenMin(s), 0);
     const [a0, a1] = awakeOf(day, inp.profile);
     const lo = Math.max(a0, earliest);

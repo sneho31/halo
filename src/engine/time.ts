@@ -62,3 +62,29 @@ export function partOfDay(ms: number): "Morning" | "Afternoon" | "Evening" {
   const m = minutesOfDay(ms);
   return m < 12 * 60 ? "Morning" : m < 17 * 60 ? "Afternoon" : "Evening";
 }
+
+/**
+ * The day a moment belongs to. A day ends at bedtime, not at 0:00: for someone who sleeps at 2:30,
+ * 1:00 on Wednesday is still Tuesday. With a bedtime before midnight this is simply the calendar day.
+ */
+export function dayOf(ms: number, p: { sleep: number; wake: number }): number {
+  const day = startOfDay(ms);
+  return p.sleep <= p.wake && minutesOfDay(ms) < p.sleep ? addDays(day, -1) : day;
+}
+
+/** The same for the screens, with the user's own sleep times (set when the plan is loaded). */
+let night = { sleep: 1440, wake: 0 };
+export function setNight(p: { sleep: number; wake: number }): void { night = { sleep: p.sleep, wake: p.wake }; }
+export function planDay(ms: number): number { return dayOf(ms, night); }
+export const samePlanDay = (a: number, b: number): boolean => planDay(a) === planDay(b);
+/** "Today", "Thu 3 Dec" and so on for a session; after midnight "Tonight" or "Thu 3 Dec night", so 0:30 is never read as the wrong day. */
+export function relSession(ms: number, now: number): string {
+  const day = planDay(ms);
+  const r = relDay(day, planDay(now));
+  if (startOfDay(ms) === day) return r;
+  return r === "Today" ? "Tonight" : r === "Yesterday" ? "Last night" : `${r} night`;
+}
+export function relSessionLower(ms: number, now: number): string {
+  const r = relSession(ms, now);
+  return /^(Today|Tonight|Tomorrow|Yesterday|Last)/.test(r) ? r[0].toLowerCase() + r.slice(1) : r;
+}

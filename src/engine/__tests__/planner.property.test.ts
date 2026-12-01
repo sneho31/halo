@@ -4,7 +4,7 @@
   When a property fails, fast-check shrinks the input to the smallest week that still breaks it.
 */
 import fc from "fast-check";
-import { corrected, diffPlans, isActive, planAll } from "../planner";
+import { corrected, diffPlans, isActive, makeRoom, planAll } from "../planner";
 import { problems } from "../testing/invariants";
 import { addDays, atMinutes, daysBetween, MIN, startOfDay } from "../time";
 import type { Commitment, PlanInput, Profile, Task } from "../types";
@@ -16,7 +16,7 @@ const weekdays = fc.subarray([0, 1, 2, 3, 4, 5, 6]);
 
 const profileArb: fc.Arbitrary<Profile> = fc.record({
   wake: q(5 * 60, 9 * 60),
-  awakeFor: q(14 * 60, 18 * 60),
+  awakeFor: q(14 * 60, 21 * 60),   // some bedtimes are after midnight
   workDays: weekdays,
   workStart: q(7 * 60, 10 * 60),
   workLen: q(4 * 60, 9 * 60),
@@ -25,7 +25,7 @@ const profileArb: fc.Arbitrary<Profile> = fc.record({
   reservePct: fc.constantFrom(0.1, 0.2, 0.3, 0.4),
   chronotype: fc.constantFrom(null, "morning" as const, "intermediate" as const, "evening" as const),
 }).map((r) => ({
-  wake: r.wake, sleep: Math.min(1440, r.wake + r.awakeFor), workDays: r.workDays,
+  wake: r.wake, sleep: r.wake + r.awakeFor > 1440 ? r.wake + r.awakeFor - 1440 : r.wake + r.awakeFor, workDays: r.workDays,
   workStart: r.workStart, workEnd: r.workStart + r.workLen, dailyLimit: r.dailyLimit,
   restDays: r.restDays, reservePct: r.reservePct, chronotype: r.chronotype, assumed: [],
 }));
@@ -114,4 +114,32 @@ describe("planner properties (random weeks)", () => {
       expect(r.unplaced[task.id] ?? 0).toBe(0);
     }), { numRuns: RUNS });
   });
+});
+
+test("making room: rules hold, no other task loses time, and only later-due free sessions move", () => {
+  let hits = 0;
+  fc.assert(fc.property(weekArb, taskArb(99), fc.integer({ min: 0, max: 99 }), (w, t, pinSeed) => {
+    const first = planAll(w, { keepExisting: false });
+    const pinnedPlan = first.sessions.map((s, i) => ((i + pinSeed) % 5 === 0 ? { ...s, pinned: true } : s));
+    const withNew: PlanInput = { ...w, tasks: [...w.tasks, t] };
+    const base = planAll({ ...withNew, sessions: pinnedPlan }, { keepExisting: true });
+    const inp: PlanInput = { ...withNew, sessions: base.sessions };
+    const room = makeRoom(inp, t.id);
+    if (!room) return;
+    hits++;
+    expect(problems(inp, room.sessions)).toEqual([]);
+    expect(room.unplaced).toBeLessThan(base.unplaced[t.id] ?? 0);
+    const mins = (list: typeof room.sessions, id: string) => list.filter((s) => s.taskId === id && isActive(s)).reduce((a, s) => a + (s.end - s.start) / MIN, 0);
+    for (const o of w.tasks) {
+      const need = Math.min(mins(inp.sessions, o.id), Math.ceil(corrected(o) / 15) * 15);
+      expect(mins(room.sessions, o.id)).toBeGreaterThanOrEqual(need);
+    }
+    for (const s of inp.sessions) {
+      const o = withNew.tasks.find((x) => x.id === s.taskId)!;
+      if (o.id === t.id) continue;
+      const mayGo = !s.pinned && !o.urgent && o.deadline > t.deadline && s.start >= w.now + 60 * MIN;
+      if (!mayGo) expect(room.sessions).toContainEqual(s);
+    }
+  }), { numRuns: RUNS });
+  expect(hits).toBeGreaterThan(0);   // the property must not pass by never making room
 });
