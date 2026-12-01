@@ -1,4 +1,4 @@
-/* HALO scheduling engine (prototype).
+/* HALO scheduling engine.
    Deterministic: the same inputs give the same plan. AI never places sessions; only this file does.
    Rules follow docs/HALO Scheduling Rules.md in simplified form:
    estimate correction, 15-min slots, sleep and fixed times blocked, free-time reserve,
@@ -215,7 +215,9 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
     const mn = minLen(t.type);
     // a fixed number of equal sessions, spread across the window, one per day where possible:
     // chosen by the user, or 2 for a task of 2 h or less that is too long for one session (C6)
-    const fixed = t.sessions && t.sessions > 0 ? t.sessions : need > lens.max && need <= 120 ? 2 : 0;
+    // a user-chosen count is capped at what the task can hold, so no session is shorter than its type allows (C5, C6)
+    const chosen = t.sessions && t.sessions > 0 ? Math.min(t.sessions, sessionRange(t.type, need).hi) : 0;
+    const fixed = chosen || (need > lens.max && need <= 120 ? 2 : 0);
     if (fixed) {
       const doneCount = inp.sessions.filter((x) => x.taskId === t.id && (x.state === "done" || x.state === "part")).length;
       const keptCount = kept.filter((x) => x.taskId === t.id && isActive(x)).length;
@@ -228,24 +230,25 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
       let cursor = 0;
       for (let j = 0; j < r; j++) {
         const len = j === r - 1 ? Math.max(15, round15(leftNeed)) : L;
+        const tryDay = (i: number): boolean => {
+          const day = pool[i];
+          if (cap(day) - (load.get(dayKey(day)) ?? 0) < len) return false;
+          const slot = findSlot(day, len, t, true);
+          if (!slot) return false;
+          const s: Session = { id: newId(), taskId: t.id, start: slot.start, end: slot.end, state: "planned", reason: "", more: [] };
+          kept.push(s); addLoad(s);
+          created.push({ s, t, ctx: { preferred: slot.preferred }, idx: keptCount + doneCount + j + 1, of });
+          return true;
+        };
+        // first choice: the session's own day or later, one session per day
         let di = Math.max(targets[j], cursor);
         let ok = false;
-        while (di < pool.length) {
-          const day = pool[di];
-          if (cap(day) - (load.get(dayKey(day)) ?? 0) >= len) {
-            const slot = findSlot(day, len, t, true);
-            if (slot) {
-              const s: Session = { id: newId(), taskId: t.id, start: slot.start, end: slot.end, state: "planned", reason: "", more: [] };
-              kept.push(s); addLoad(s);
-              created.push({ s, t, ctx: { preferred: slot.preferred }, idx: keptCount + doneCount + j + 1, of });
-              ok = true;
-              break;
-            }
-          }
-          di++;
-        }
-        if (!ok) { unplaced[t.id] = round15(leftNeed); break; }
+        for (; di < pool.length; di++) if (tryDay(di)) { ok = true; break; }
+        // otherwise any day before the deadline with room, even one that already has a session of this task
+        if (!ok) for (di = 0; di < pool.length; di++) if (tryDay(di)) { ok = true; break; }
+        if (!ok) { unplaced[t.id] = Math.max(0, round15(leftNeed)); break; }
         leftNeed -= len;
+        if (leftNeed <= 0) break;
         cursor = di + (r <= pool.length ? 1 : 0);
       }
       continue;
@@ -306,9 +309,17 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
       const want = shares[i] + carry;
       carry = want - placeDay(day, want);
     });
+    // a leftover shorter than the type's shortest session is rounded up to one short session (C6: no fragments)
+    const wantOf = (c: number) => (c < mn ? mn : c);
     for (const day of days.slice(n - buffer)) {
       if (carry < 15) break;
-      carry -= placeDay(day, carry);
+      carry -= placeDay(day, wantOf(carry));
+    }
+    if (carry >= 15 && carry < mn) {
+      for (const day of days) {
+        const got = placeDay(day, mn);
+        if (got) { carry -= got; break; }
+      }
     }
     if (carry >= 15) unplaced[t.id] = round15(carry);
   }

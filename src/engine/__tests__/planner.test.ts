@@ -1,5 +1,6 @@
-import { awakeOf, bestMove, blocksOn, corrected, dayCapacity, fitOptions, isActive, moveSlots, planAll, splitUnits, startNowSession } from "../planner";
-import { dayKey, MIN, startOfDay } from "../time";
+import { bestMove, corrected, fitOptions, isActive, moveSlots, planAll, splitUnits, startNowSession } from "../planner";
+import { problems } from "../testing/invariants";
+import { dayKey, MIN } from "../time";
 import type { Commitment, PlanInput, Profile, Session, Task } from "../types";
 
 const now = new Date(2026, 10, 30, 19, 20).getTime(); // Mon 30 Nov 2026, 19:20
@@ -16,38 +17,12 @@ const T = (o: Partial<Task> = {}): Task => ({
 const inp = (tasks: Task[], profile: Profile = base, commitments: Commitment[] = [], sessions: Session[] = []): PlanInput =>
   ({ now, profile, commitments, tasks, sessions, overrides: {} });
 
-/** Every plan must keep these promises, whatever the input. Returns the broken ones. */
-function problems(input: PlanInput, sessions: Session[]): string[] {
-  const act = sessions.filter(isActive);
-  const bad: string[] = [];
-  const sorted = [...act].sort((a, b) => a.start - b.start);
-  for (let i = 1; i < sorted.length; i++) if (sorted[i].start < sorted[i - 1].end) bad.push("overlap");
-  const load = new Map<string, number>();
-  for (const s of act) {
-    const t = input.tasks.find((x) => x.id === s.taskId)!;
-    const day = startOfDay(s.start);
-    const [a0, a1] = awakeOf(day, input.profile);
-    if (s.start < a0 || s.end > a1) bad.push("outside awake hours");
-    if (s.end > t.deadline) bad.push("after deadline");
-    if (s.start < now) bad.push("in the past");
-    if (s.end <= s.start) bad.push("empty session");
-    for (const b of blocksOn(day, input.profile, input.commitments))
-      if (s.start < b.end && b.start < s.end) bad.push(`over ${b.title}`);
-    load.set(dayKey(day), (load.get(dayKey(day)) ?? 0) + (s.end - s.start) / MIN);
-  }
-  for (const [k, v] of load) {
-    const cap = dayCapacity(new Date(k + "T12:00").getTime(), input).capacity;
-    if (v > cap + 0.1) bad.push(`day ${k} over its limit`);
-  }
-  return [...new Set(bad)];
-}
-
 const many = Array.from({ length: 20 }, (_, i) => T({
   deadline: D(2 + (i % 12)), estimate: 60 + (i % 5) * 60,
   type: (["focus", "routine", "learning"] as const)[i % 3], priority: i % 4 === 0 ? "high" : "normal",
 }));
 
-describe("planner invariants (edge cases from the prototype QA pass)", () => {
+describe("planner invariants (edge cases)", () => {
   const cases: [string, PlanInput, boolean?][] = [
     ["deadline already passed", inp([T({ deadline: D(0, 10, 0) })])],
     ["due in 45 min, 30 min task", inp([T({ deadline: now + 45 * MIN, estimate: 30, type: "routine" })])],
@@ -154,5 +129,15 @@ describe("planner behaviour", () => {
     expect(moveSlots(input, s.id).length).toBeGreaterThan(0);
     const best = bestMove(input, s.id);
     if (best) expect(best.start).not.toBe(s.start);
+  });
+});
+
+describe("clock format", () => {
+  test("24-hour by default; 12-hour when the user picks it", () => {
+    const { fmtClock, setClock12 } = require("../time") as typeof import("../time");
+    expect(fmtClock(17 * 60 + 30)).toBe("17:30");
+    setClock12(true);
+    expect([fmtClock(0), fmtClock(9 * 60 + 5), fmtClock(12 * 60), fmtClock(23 * 60 + 59)]).toEqual(["12:00 AM", "9:05 AM", "12:00 PM", "11:59 PM"]);
+    setClock12(false);
   });
 });

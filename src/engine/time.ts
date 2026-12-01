@@ -23,7 +23,17 @@ export function round15(min: number): number { return Math.round(min / 15) * 15;
 export function floor15(min: number): number { return Math.floor(min / 15) * 15; }
 export function mondayOf(ms: number): number { const d = startOfDay(ms); const wd = weekday(d); return addDays(d, wd === 0 ? -6 : 1 - wd); }
 
-export function fmtClock(minutes: number): string { const m = ((minutes % 1440) + 1440) % 1440; return `${Math.floor(m / 60)}:${pad(m % 60)}`; }
+/** The user's clock: 24-hour ("17:30") or 12-hour ("5:30 PM"). Set once from the saved setting. */
+let clock12 = false;
+export function setClock12(on: boolean): void { clock12 = on; }
+export function isClock12(): boolean { return clock12; }
+
+export function fmtClock(minutes: number): string {
+  const m = ((minutes % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60);
+  if (!clock12) return `${h}:${pad(m % 60)}`;
+  return `${h % 12 === 0 ? 12 : h % 12}:${pad(m % 60)} ${h < 12 ? "AM" : "PM"}`;
+}
 export function fmtTime(ms: number): string { return fmtClock(minutesOfDay(ms)); }
 export function fmtRange(a: number, b: number): string { return `${fmtTime(a)} – ${fmtTime(b)}`; }
 export function fmtDur(min: number): string {
