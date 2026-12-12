@@ -88,6 +88,7 @@ const toTask = (r: TaskRow): Task => ({
   ...(r.firstStep ? { firstStep: r.firstStep } : {}),
   ...(r.sessionsWanted != null ? { sessions: r.sessionsWanted } : {}),
   ...(r.status === "done" ? { done: true } : {}),
+  ...(r.learnedFactor != null ? { factor: r.learnedFactor } : {}),
 });
 
 export function listTasks(db: HaloDb): Task[] {
@@ -107,7 +108,7 @@ export function saveTask(db: HaloDb, t: Task, now = Date.now()): void {
     title: t.title, sourceText: t.source, deadlineAt: t.deadline, deadlineTz: localTz(), effortMin: t.estimate,
     effortSource: t.effortSource, taskType: t.type, priority: t.priority, urgent: !!t.urgent,
     sessionsWanted: t.sessions ?? null, firstStep: t.firstStep ?? null,
-    status: (t.done ? "done" : "open") as "done" | "open", progressMin: t.doneMin, updatedAt: now,
+    status: (t.done ? "done" : "open") as "done" | "open", progressMin: t.doneMin, learnedFactor: t.factor ?? null, updatedAt: now,
   };
   db.insert(tasks).values({ id: t.id, createdAt: t.createdAt, ...values })
     .onConflictDoUpdate({ target: tasks.id, set: values }).run();
@@ -126,10 +127,11 @@ const toSession = (r: SessionRow): Session => ({
   ...(r.pinned ? { pinned: true } : {}),
   ...(r.movedFrom != null ? { movedFrom: r.movedFrom } : {}),
   ...(r.workedMin != null ? { worked: r.workedMin } : {}),
+  ...(r.timedMin != null ? { timed: r.timedMin } : {}),
 });
 const sessionValues = (s: Session, now: number) => ({
   id: s.id, taskId: s.taskId, startAt: s.start, endAt: s.end, state: s.state, pinned: !!s.pinned,
-  movedFrom: s.movedFrom ?? null, workedMin: s.worked ?? null, reason: s.reason, reasonDetail: s.more,
+  movedFrom: s.movedFrom ?? null, workedMin: s.worked ?? null, timedMin: s.timed ?? null, reason: s.reason, reasonDetail: s.more,
   createdAt: now, updatedAt: now,
 });
 
@@ -153,8 +155,16 @@ export function savePlan(db: HaloDb, plan: { tasks?: Task[]; sessions: Session[]
 export function loadPlanInput(db: HaloDb, now = Date.now()): PlanInput {
   return {
     now, profile: getSettings(db, now).profile, commitments: listCommitments(db),
-    tasks: listTasks(db), sessions: listSessions(db), overrides: {},
+    tasks: listTasks(db), sessions: listSessions(db), overrides: getOverrides(db),
   };
+}
+
+/** Days the user made longer once ("Make Thu, Fri longer", "Work 1 h on Sunday"): day -> minutes that day may hold. */
+export function getOverrides(db: HaloDb): Record<string, number> {
+  try { return JSON.parse(getMeta(db, "overrides") ?? "{}") as Record<string, number>; } catch { return {}; }
+}
+export function setOverrides(db: HaloDb, o: Record<string, number>): void {
+  setMeta(db, "overrides", JSON.stringify(o));
 }
 
 /* ---------------- change sets (for Undo) ---------------- */

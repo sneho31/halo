@@ -55,6 +55,7 @@ export const tasks = sqliteTable("tasks", {
   firstStep: text("first_step"),
   status: text("status").$type<"open" | "done">().notNull().default("open"),
   progressMin: integer("progress_min").notNull().default(0),
+  learnedFactor: real("learned_factor"),
   ...stamps,
 }, (t) => [index("tasks_deadline").on(t.deadlineAt)]);
 
@@ -67,6 +68,7 @@ export const sessions = sqliteTable("sessions", {
   pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
   movedFrom: integer("moved_from"),
   workedMin: integer("worked_min"),
+  timedMin: integer("timed_min"),
   reason: text("reason").notNull(),
   reasonDetail: text("reason_detail", { mode: "json" }).$type<string[]>().notNull(),
   ...stamps,
