@@ -140,4 +140,11 @@ describe("clock format", () => {
     expect([fmtClock(0), fmtClock(9 * 60 + 5), fmtClock(12 * 60), fmtClock(23 * 60 + 59)]).toEqual(["12:00 AM", "9:05 AM", "12:00 PM", "11:59 PM"]);
     setClock12(false);
   });
+  test("a fixed time to the end of the day reads 24:00, a whole day reads All day (was 0:00 – 0:00)", () => {
+    const { fmtSpan, fmtEnd, setClock12 } = require("../time") as typeof import("../time");
+    expect([fmtSpan(0, 1440), fmtSpan(17 * 60, 1440), fmtSpan(18 * 60, 19 * 60 + 30)]).toEqual(["All day", "17:00 – 24:00", "18:00 – 19:30"]);
+    setClock12(true);
+    expect(fmtEnd(1440)).toBe("Midnight");
+    setClock12(false);
+  });
 });

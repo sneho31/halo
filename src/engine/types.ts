@@ -40,6 +40,8 @@ export interface Task {
   createdAt: number;
   doneMin: number;
   done?: boolean;
+  /** learned correction for tasks like this one (effort calibration); replaces the default margin */
+  factor?: number;
 }
 
 export type SessionState = "planned" | "started" | "done" | "part" | "moved";
@@ -53,6 +55,7 @@ export interface Session {
   pinned?: boolean;
   movedFrom?: number;
   worked?: number;          // minutes this session added to the task when marked done or part done (so it can be undone)
+  timed?: number;           // minutes the focus timer measured (effort calibration learns only from these)
   reason: string;
   more: string[];
 }

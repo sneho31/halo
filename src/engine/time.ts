@@ -34,6 +34,10 @@ export function fmtClock(minutes: number): string {
   if (!clock12) return `${h}:${pad(m % 60)}`;
   return `${h % 12 === 0 ? 12 : h % 12}:${pad(m % 60)} ${h < 12 ? "AM" : "PM"}`;
 }
+/** An end time: the end of the day is "24:00" (or "Midnight"), not "0:00". */
+export function fmtEnd(minutes: number): string { return minutes >= 1440 ? (clock12 ? "Midnight" : "24:00") : fmtClock(minutes); }
+/** A fixed time's hours: "18:00 – 19:30", or "All day". */
+export function fmtSpan(start: number, end: number): string { return start <= 0 && end >= 1440 ? "All day" : `${fmtClock(start)} – ${fmtEnd(end)}`; }
 export function fmtTime(ms: number): string { return fmtClock(minutesOfDay(ms)); }
 export function fmtRange(a: number, b: number): string { return `${fmtTime(a)} – ${fmtTime(b)}`; }
 export function fmtDur(min: number): string {
