@@ -1,0 +1,102 @@
+[
+ {
+  "text": "gotta sort out the car insurance before mom visits, shouldn't take more than a couple hours",
+  "raw": "{\"title\":\"Sort out car insurance\",\"type\":\"routine\",\"duration\":\"a couple of hours\"}",
+  "ms": 10050
+ },
+ {
+  "text": "ugh i still need to do that history presentation for thursday, probably like 4 hrs",
+  "raw": "{\"title\":\"Do the history presentation\",\"type\":\"focus\",\"duration\":\"4 hours\"}",
+  "ms": 1730
+ },
+ {
+  "text": "can you remind me to grab milk and eggs on the way back tmrw",
+  "raw": "{\"title\":\"Remind me to grab milk and eggs\",\"type\":\"routine\",\"duration\":null}",
+  "ms": 1814
+ },
+ {
+  "text": "practice guitar, maybe three quarters of an hour",
+  "raw": "{\"title\":\"Practice guitar\",\"type\":\"focus\",\"duration\":\"three quarters of an hour\"}",
+  "ms": 1438
+ },
+ {
+  "text": "the landing page still looks terrible, give it an hour or so on saturday",
+  "raw": "{\"title\":\"Improve landing page\",\"type\":\"focus\",\"duration\":\"an hour or so\"}",
+  "ms": 2974
+ },
+ {
+  "text": "ring the dentist first thing monday, 5 mins max",
+  "raw": "{\"title\":\"Ring the dentist\",\"type\":\"routine\",\"duration\":\"5 mins\"}",
+  "ms": 1876
+ },
+ {
+  "text": "go over chapters 3 to 5 for the bio quiz, two hours should do it",
+  "raw": "{\"title\":\"Review chapters 3 to 5\",\"type\":\"learning\",\"duration\":\"two hours\"}",
+  "ms": 2502
+ },
+ {
+  "text": "need to finally reply to all those emails lol",
+  "raw": "{\"title\":\"Reply to emails\",\"type\":\"routine\",\"duration\":null}",
+  "ms": 1468
+ },
+ {
+  "text": "draft the grant application, it's 10 pages and due on the 18th",
+  "raw": "{\"title\":\"Draft the grant application\",\"type\":\"focus\",\"duration\":\"10 pages\"}",
+  "ms": 1940
+ },
+ {
+  "text": "drop the parcel off at the post office, 25 minutes there and back",
+  "raw": "{\"title\":\"Drop the parcel off\",\"type\":\"routine\",\"duration\":\"25 minutes\"}",
+  "ms": 1580
+ },
+ {
+  "text": "memorise the 200 spanish words we got last week",
+  "raw": "{\"title\":\"Memorise the 200 spanish words\",\"type\":\"learning\",\"duration\":\"null\"}",
+  "ms": 1930
+ },
+ {
+  "text": "spend half an hour on duolingo tonight",
+  "raw": "{\"title\":\"Spend half an hour on duolingo tonight\",\"type\":\"routine\",\"duration\":\"half an hour\"}",
+  "ms": 1776
+ },
+ {
+  "text": "figure out why the payment api keeps timing out, could be a 3h job",
+  "raw": "{\"title\":\"Figure out why the payment api keeps timing out\",\"type\":\"learning\",\"duration\":\"3h\"}",
+  "ms": 1851
+ },
+ {
+  "text": "take the dog to the vet wednesday it usually takes around an hour",
+  "raw": "{\"title\":\"Take the dog to the vet\",\"type\":\"routine\",\"duration\":\"an hour\"}",
+  "ms": 2026
+ },
+ {
+  "text": "plan the surprise party for rafi by friday",
+  "raw": "{\"title\":\"Plan the surprise party for rafi\",\"type\":\"focus\",\"duration\":\"Friday\"}",
+  "ms": 1614
+ },
+ {
+  "text": "watch the two linear algebra lectures i missed, 50 min each so 100 minutes",
+  "raw": "{\"title\":\"Watch linear algebra lectures\",\"type\":\"learning\",\"duration\":\"100 minutes\"}",
+  "ms": 1771
+ },
+ {
+  "text": "pay the electricity bill pls",
+  "raw": "{\"title\":\"Pay the electricity bill\",\"type\":\"routine\",\"duration\":null}",
+  "ms": 1256
+ },
+ {
+  "text": "write up the lab results, an hour and a half, due tomorrow at noon",
+  "raw": "{\"title\":\"Write up the lab results\",\"type\":\"focus\",\"duration\":\"an hour and a half\"}",
+  "ms": 1826
+ },
+ {
+  "text": "hoover the flat and change the sheets before the guests come, 1 hr 15",
+  "raw": "{\"title\":\"Vacuum and change sheets\",\"type\":\"routine\",\"duration\":\"1 hr 15 minutes\"}",
+  "ms": 2117
+ },
+ {
+  "text": "redo the intro of my thesis, not sure how long",
+  "raw": "{\"title\":\"Redo the intro of my thesis\",\"type\":\"focus\",\"duration\":\"not sure how long\"}",
+  "ms": 2520
+ }
+]

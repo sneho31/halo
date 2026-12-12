@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from "react";
+import { askGemma, hasModel, loadModel, type GemmaRun } from "./gemma";
+import { merge, worthAsking, type AiField } from "./refine";
+import type { Parsed } from "./ruleParser";
+
+/** One question at a time: the model can't answer two at once. */
+let line: Promise<unknown> = Promise.resolve();
+const queued = <T,>(job: () => Promise<T>): Promise<T> => { const r = line.then(job, job); line = r.catch(() => {}); return r; };
+
+const asked = new Map<string, Promise<GemmaRun>>();
+/** The sentence in the Add sheet right now: a question about an older, half-typed one is skipped when its turn comes. */
+let latest = "";
+/** Ask Gemma about a sentence, once: the Add sheet and the tidy after "Plan it" share the same answer. `keep`: never skipped. */
+export function askQueued(text: string, keep = false): Promise<GemmaRun> {
+  const hit = asked.get(text);
+  if (hit) return hit;
+  const r = queued(async () => {
+    if (!keep && text !== latest) throw new Error("stale");
+    await loadModel();
+    return askGemma(text);
+  });
+  asked.set(text, r);
+  if (asked.size > 20) asked.delete(asked.keys().next().value!);
+  r.catch(() => asked.delete(text));
+  return r;
+}
+
+/** Load Gemma ahead of time (when the Add sheet opens), so the first answer doesn't wait for it. */
+export function warmGemma(on: boolean): void {
+  if (on && hasModel()) void queued(() => loadModel()).catch(() => {});
+}
+
+/**
+ * Gemma's second look at the sentence (task 3.4). The rule parser's chips show at once; when the typing pauses, Gemma
+ * reads the same text and its answer is merged in (see refine.ts). Whatever the user changed by hand is locked.
+ */
+export function useGemma(text: string, rules: Parsed | null, on: boolean, locked: Partial<Record<AiField, boolean>>): { parsed: Parsed | null; ai: AiField[]; thinking: boolean; answered: boolean } {
+  const [got, setGot] = useState<{ text: string; parsed: Parsed; ai: AiField[] } | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const lock = useRef(locked);
+  lock.current = locked;
+  const ask = !!rules && on && hasModel() && worthAsking(rules, text);
+
+  useEffect(() => {
+    latest = text;
+    if (!ask || !rules) { setThinking(false); return; }
+    let live = true;
+    // wait for a pause in the typing (voice sends whole phrases, so it rarely waits)
+    const t = setTimeout(() => {
+      setThinking(true);
+      askQueued(text)
+        .then((r) => {
+          if (!live || !r.answer) return;
+          const m = merge(rules, r.answer, lock.current);
+          setGot({ text, ...m });
+        })
+        .catch(() => {})   // no answer: the rules' chips simply stay
+        .finally(() => { if (live) setThinking(false); });
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [text, ask]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (got && got.text === text && rules) {
+    // the user may have changed a field since Gemma answered: re-merge so their change wins
+    return { parsed: got.parsed, ai: got.ai.filter((f) => !locked[f]), thinking: false, answered: true };
+  }
+  return { parsed: rules, ai: [], thinking, answered: false };
+}
