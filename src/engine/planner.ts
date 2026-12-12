@@ -49,6 +49,7 @@ const prioRank = (t: Task) => (t.priority === "high" ? 2 : t.priority === "norma
 /** Estimate correction for optimism: ×1.1 small, ×1.3 medium, ×1.5 large (learned values are used as given). */
 export function corrected(t: Task): number {
   if (t.effortSource === "learned") return Math.max(15, round15(t.estimate));
+  if (t.factor) return Math.max(15, round15(t.estimate * t.factor));   // learned from this user's own timed tasks
   const f = t.estimate <= 60 ? 1.1 : t.estimate <= 240 ? 1.3 : 1.5;
   return Math.max(15, round15(t.estimate * f));
 }
@@ -349,7 +350,7 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
     else if (isLast && daysEarly >= 1 && own.length > 1) s.reason = `Finishes ${WD_LONG[weekday(dayOf(s.start, p))]}, ${daysEarly} day${daysEarly > 1 ? "s" : ""} before the deadline.`;
     else if (ctx.preferred) s.reason = `${p.chronotype === "evening" ? "Evening" : "Morning"} is your best time for focus work.`;
     else if (spreadDays > 1) s.reason = `Spread over ${spreadDays} days so no day goes over ${fmtDur(p.dailyLimit)}.`;
-    else s.reason = `Your next free time after ${partOfDay(s.start) === "Evening" ? "work" : "your fixed plans"}.`;
+    else s.reason = partOfDay(s.start) === "Evening" && p.workDays.includes(weekday(dayOf(s.start, p))) ? "Your next free time after work." : "Your next free time.";
     s.more = [
       `This day: ${fmtDur(dayLoad)} of ${fmtDur(dayCap)} planned.`,
       `Due ${WD_LONG[weekday(t.deadline - 1)]}; ${spreadDays} day${spreadDays > 1 ? "s" : ""} of work, finishing early when possible.`,
@@ -364,17 +365,19 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean }): PlanRe
 /**
  * Make room for a task that does not fit: sessions of tasks due later give way, as few as possible.
  * Pinned, started and very near sessions never move, nor do sessions of urgent tasks, and no other task may
- * lose planned time. Null when moving things would not help.
+ * lose planned time (with `yieldLater`, only tasks due sooner are protected). Null when moving things would not help.
  */
-export function makeRoom(inp: PlanInput, taskId: string): { sessions: Session[]; unplaced: number; moved: Move[] } | null {
+export function makeRoom(inp: PlanInput, taskId: string, opts: { /** tasks due later may lose time (earliest deadline first); never tasks due sooner */ yieldLater?: boolean } = {}): { sessions: Session[]; unplaced: number; moved: Move[] } | null {
   const task = inp.tasks.find((t) => t.id === taskId);
   if (!task) return null;
   const frozen = inp.now + FREEZE_MIN * MIN;
   const free = (s: Session) => s.state === "planned" && !s.pinned && s.start >= frozen;
   const base = planAll(inp, { keepExisting: true });
   const others = inp.tasks.filter((t) => t.id !== taskId && !t.done);
+  // the tasks that must not lose time: all of them, or with yieldLater only those due no later than this one
+  const protect = opts.yieldLater ? others.filter((t) => t.deadline <= task.deadline) : others;
   const left = (r: PlanResult) => r.unplaced[taskId] ?? 0;
-  const harmless = (r: PlanResult) => others.every((t) => (r.unplaced[t.id] ?? 0) <= (base.unplaced[t.id] ?? 0));
+  const harmless = (r: PlanResult) => protect.every((t) => (r.unplaced[t.id] ?? 0) <= (base.unplaced[t.id] ?? 0));
   // the task's own sessions are placed again too, so it is not left in pieces around the old plan
   const fixed = inp.sessions.filter((s) => s.taskId !== taskId || !free(s));
   const without = (gone: Set<string>) => planAll({ ...inp, sessions: fixed.filter((s) => !gone.has(s.id)) }, { keepExisting: true });
@@ -508,6 +511,14 @@ export function busyIntervalsFor(c: Commitment, from: number, days = 14): Interv
     if (on) out.push([atMinutes(d, c.start), atMinutes(d, c.end)]);
   }
   return out;
+}
+
+/**
+ * A new fixed time or day off wins over an older pin: planned sessions inside it lose their pin, so the planner can
+ * move them out (a pin is never a reason to plan over something the user just said is busy).
+ */
+export function unpinInside(sessions: Session[], busy: Interval[]): Session[] {
+  return sessions.map((s) => (s.pinned && s.state === "planned" && busy.some(([b0, b1]) => overlap(s.start, s.end, b0, b1)) ? { ...s, pinned: false } : s));
 }
 
 /* ---------------- moving one session by hand ---------------- */

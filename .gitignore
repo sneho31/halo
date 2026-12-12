@@ -41,6 +41,10 @@ example
 # generated native folders
 /ios
 /android
+# build output of HALO's own native modules (modules/*/android)
+modules/*/android/build/
+modules/*/android/.cxx/
+modules/*/android/.gradle/
 
 # AI tool files: never commit (see project rules)
 CLAUDE.md

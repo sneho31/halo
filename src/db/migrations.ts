@@ -56,6 +56,11 @@ export const MIGRATIONS: string[][] = [
     )`,
     `CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)`,
   ],
+  // 2: effort calibration (focus timer minutes, learned factor)
+  [
+    `ALTER TABLE tasks ADD COLUMN learned_factor REAL`,
+    `ALTER TABLE sessions ADD COLUMN timed_min INTEGER`,
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
