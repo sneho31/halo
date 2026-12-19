@@ -66,12 +66,16 @@ export function Stepper({ value, onMinus, onPlus, canMinus = true, canPlus = tru
 }) {
   const { c } = useTheme();
   return (
-    <View accessibilityRole="adjustable" accessibilityLabel={label} style={[s.stepper, { backgroundColor: c.surfaceSunk }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Less" disabled={!canMinus} onPress={() => { feel("light"); onMinus(); }} style={[s.stepBtn, !canMinus && { opacity: 0.45 }]}>
+    // one control for screen readers: "Number of sessions, 5, adjustable"; swipe up or down to change it
+    <View accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: typeof value === "string" || typeof value === "number" ? String(value) : undefined }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "increment" && canPlus) onPlus(); if (e.nativeEvent.actionName === "decrement" && canMinus) onMinus(); }}
+      style={[s.stepper, { backgroundColor: c.surfaceSunk }]}>
+      <Pressable hitSlop={4} accessibilityRole="button" accessibilityLabel="Less" disabled={!canMinus} onPress={() => { feel("light"); onMinus(); }} style={[s.stepBtn, !canMinus && { opacity: 0.45 }]}>
         <Minus size={18} color={canMinus ? c.ink : c.ink3} />
       </Pressable>
       <Text style={[s.stepN, { color: dim ? c.ink2 : c.ink }]}>{value}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="More" disabled={!canPlus} onPress={() => { feel("light"); onPlus(); }} style={[s.stepBtn, !canPlus && { opacity: 0.45 }]}>
+      <Pressable hitSlop={4} accessibilityRole="button" accessibilityLabel="More" disabled={!canPlus} onPress={() => { feel("light"); onPlus(); }} style={[s.stepBtn, !canPlus && { opacity: 0.45 }]}>
         <Plus size={18} color={canPlus ? c.ink : c.ink3} />
       </Pressable>
     </View>
@@ -110,13 +114,16 @@ export function SettingsCard({ children }: { children: ReactNode }) {
   return <View style={[k.card, { backgroundColor: c.surface }, c.flat ? { borderWidth: 1, borderColor: c.line } : k.shadow]}>{children}</View>;
 }
 
-/** One setting: title and a short line under it; a control on the right, or below it (`stack`). */
-export function SettingRow({ title, sub, children, stack, last }: { title: string; sub?: ReactNode; children?: ReactNode; stack?: boolean; last?: boolean }) {
+/** One setting: title and a short line under it; a control on the right, or below it (`stack`). `tag` sits at the end of the title line. */
+export function SettingRow({ title, sub, children, stack, last, tag }: { title: string; sub?: ReactNode; children?: ReactNode; stack?: boolean; last?: boolean; tag?: ReactNode }) {
   const { c } = useTheme();
   return (
     <View style={[k.row, stack && k.rowStack, !last && { borderBottomWidth: 1, borderBottomColor: c.line }]}>
       <View style={{ flex: stack ? undefined : 1, gap: 2 }}>
-        <Text style={[k.rowTitle, { color: c.ink }]}>{title}</Text>
+        <View style={k.titleLine}>
+          <Text style={[k.rowTitle, { flexShrink: 1, color: c.ink }]}>{title}</Text>
+          {tag}
+        </View>
         {sub != null && sub !== false && (typeof sub === "string" ? <Text style={[k.rowSub, { color: c.ink2 }]}>{sub}</Text> : sub)}
       </View>
       {children}
@@ -144,6 +151,8 @@ const k = StyleSheet.create({
   rowStack: { flexDirection: "column", alignItems: "stretch" },
   rowTitle: { fontSize: 16, lineHeight: 22, fontFamily: "PlusJakartaSans_700Bold" },
   rowSub: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
-  assumed: { alignSelf: "flex-start", marginTop: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5, borderStyle: "dashed" },
-  assumedTxt: { fontSize: 11.5, fontFamily: "PlusJakartaSans_700Bold" },
+  titleLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  // a fixed height and no font padding: the letters sit in the true middle, not low
+  assumed: { minHeight: 22, justifyContent: "center", paddingHorizontal: 7, borderRadius: 6, borderWidth: 1.5, borderStyle: "dashed" },
+  assumedTxt: { fontSize: 11.5, lineHeight: 14, includeFontPadding: false, textAlignVertical: "center", fontFamily: "PlusJakartaSans_700Bold" },
 });

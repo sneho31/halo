@@ -6,7 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, typ
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
-import { barHeight } from "./BottomBar";
+import { barHeight } from "./barSize";
 import { usePlan } from "../state/store";
 import { HaloFace } from "./HaloBubble";
 import { HeroArt } from "./HeroArt";

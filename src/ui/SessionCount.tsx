@@ -13,7 +13,7 @@ const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${
  * How many sessions a task is split into: Auto (HALO decides) or a number the user picks.
  * The range follows the engine's rules (C5/C6), so every session stays inside its type's length range.
  */
-export function SessionCount({ type, effort, value, onChange }: { type: TaskType; effort: number; value?: number; onChange: (n?: number) => void }) {
+export function SessionCount({ type, effort, asked, value, onChange }: { type: TaskType; effort: number; asked?: number; value?: number; onChange: (n?: number) => void }) {
   const { c } = useTheme();
   const r = sessionRange(type, effort);
   const L = SESSION_LEN[type];
@@ -21,6 +21,8 @@ export function SessionCount({ type, effort, value, onChange }: { type: TaskType
   const shown = n ?? r.auto;
   const each = Math.max(5, Math.round(effort / shown / 5) * 5);
   const only = r.lo === r.hi;
+  // the user said 3 h but 4 h is planned: say so, or "5 sessions of 50 min" looks like a mistake
+  const extra = asked != null && effort > asked ? ` (${fmtMin(effort)} with margin)` : "";
   const strong = shown === 1 ? `One session of about ${fmtMin(each)}` : n ? `${shown} sessions of about ${fmtMin(each)}` : `About ${shown} sessions of ${fmtMin(each)}`;
   return (
     <View style={s.wrap}>
@@ -42,7 +44,7 @@ export function SessionCount({ type, effort, value, onChange }: { type: TaskType
           <>One sitting of about <Text style={{ color: c.ink, fontFamily: "PlusJakartaSans_700Bold" }}>{fmtMin(each)}</Text>. Short tasks are never split.</>
         ) : (
           <>
-            <Text style={{ color: c.ink, fontFamily: "PlusJakartaSans_700Bold" }}>{strong}</Text>
+            <Text style={{ color: c.ink, fontFamily: "PlusJakartaSans_700Bold" }}>{strong}</Text>{extra}
             {n || shown === 1 ? "" : ", spread before the deadline"}. {typeLabel[type]} sessions stay between {L.min} and {L.max} min
             {effort <= 120 && r.hi === 2 ? ", and tasks of 2 h or less get at most 2" : ""}.
           </>
