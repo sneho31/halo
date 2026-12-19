@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.halolive'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.halolive"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+repositories {
+  mavenCentral()
+  google()
+}
+
+dependencies {
+  // NotificationCompat.ProgressStyle (the Live Update's bar with segments and a marker) arrived in androidx.core 1.17
+  implementation 'androidx.core:core-ktx:1.17.0'
+}
