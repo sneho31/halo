@@ -525,6 +525,7 @@ export const halo = {
   notNow: "Not now",
   undo: "Undo",
   dismiss: "Dismiss",
+  clashRefused: (title: string) => `That would sit on top of ${title}, so I kept it as it was. Pick a free time.`,
   hasMessage: "HALO has a message",
 } as const;
 
