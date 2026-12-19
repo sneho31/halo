@@ -56,7 +56,7 @@ function EditPlan({ t, total, onClose }: { t: Task; total: number; onClose: () =
             options={[{ id: "low", label: "Low" }, { id: "normal", label: "Normal" }, { id: "high", label: "High" }]} />
         </View>
       </View>
-      <SessionCount type={t.type} effort={total} value={t.sessions} onChange={(n) => editTask(t.id, { sessions: n ?? null })} />
+      <SessionCount type={t.type} effort={total} asked={t.estimate} value={t.sessions} onChange={(n) => editTask(t.id, { sessions: n ?? null })} />
       <Btn kind="tonal" onPress={onClose}>Close</Btn>
     </Card>
   );
@@ -119,6 +119,13 @@ function TaskPage({ id }: { id: string }) {
           {st === "done" ? <Badge status="ontrack" label="Done" /> : <Badge status={st} />}
         </View>
 
+        {st === "risk" && (
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/fit/[id]", params: { id: t.id } })}
+            style={({ pressed }) => [s.fitBtn, { backgroundColor: pressed ? c.primaryPress : c.primary }]}>
+            <Text style={[s.fitTxt, { color: c.onPrimary }]}>{copy.fit.open}</Text>
+          </Pressable>
+        )}
+
         <PlanCard t={t} all={all} total={total} now={now} onDay={jump} onEdit={() => setEditing(!editing)} />
         {editing && !t.done && <EditPlan t={t} total={total} onClose={() => setEditing(false)} />}
 
@@ -169,6 +176,8 @@ function TaskPage({ id }: { id: string }) {
 
 const B = "PlusJakartaSans_700Bold", X = "PlusJakartaSans_800ExtraBold";
 const s = StyleSheet.create({
+  fitBtn: { minHeight: 48, borderRadius: 999, alignItems: "center", justifyContent: "center", marginTop: -4 },
+  fitTxt: { fontSize: 15, fontFamily: "PlusJakartaSans_800ExtraBold" },
   bar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, borderBottomWidth: 1 },
   barTitle: { flex: 1, fontSize: 16, fontFamily: X }, icon: { width: TOUCH, height: 52, alignItems: "center", justifyContent: "center" },
   wrap: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 96, gap: 12 }, head: { alignItems: "flex-start", gap: 8, paddingBottom: 4 },

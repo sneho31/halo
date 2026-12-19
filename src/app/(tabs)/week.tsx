@@ -10,7 +10,7 @@ import { planInputOf, usePlan } from "../../state/store";
 import { Badge } from "../../ui/Badge";
 import { Hatch } from "../../ui/Hatch";
 import { Screen, ScreenTitle } from "../../ui/Screen";
-import { TaskCard } from "../../ui/TaskCard";
+import { TaskCard, taskStatus } from "../../ui/TaskCard";
 import { useTheme } from "../../ui/ThemeProvider";
 import { radius, space } from "../../ui/theme";
 
@@ -26,7 +26,7 @@ function LoadRow({ day, date, load, cap, scale, today, rest, risk }: {
   return (
     <View accessible accessibilityLabel={`${day} ${date}, ${rest ? copy.week.rest : `${fmtH(load)} of ${fmtH(cap)}${full ? ", full" : ""}`}`}
       style={[s.load, today && [{ backgroundColor: c.surface }, c.flat ? { borderWidth: 1, borderColor: c.line } : s.shadow]]}>
-      <View style={{ width: 48 }}>
+      <View style={{ minWidth: 48 }}>
         <Text style={[s.day, { color: c.ink }]}>{day}</Text>
         <Text style={[s.date, { color: c.ink3 }]}>{date}</Text>
       </View>
@@ -46,7 +46,7 @@ function LoadRow({ day, date, load, cap, scale, today, rest, risk }: {
           {!rest && (risk ? <Badge status="risk" /> : full ? (
             <View style={s.state}><Lock size={13} color={c.ink2} strokeWidth={2} /><Text style={[s.num, { color: c.ink2 }]}>Full</Text></View>
           ) : (
-            <View style={s.state}><CircleCheck size={13} color={c.onPrimarySoft} strokeWidth={2} /><Text style={[s.num, { color: c.onPrimarySoft }]}>On track</Text></View>
+            <View style={s.state}><CircleCheck size={13} color={c.onOkSoft} strokeWidth={2} /><Text style={[s.num, { color: c.onOkSoft }]}>On track</Text></View>
           ))}
         </View>
       </View>
@@ -82,6 +82,9 @@ function Week() {
   const capTotal = rows.reduce((a, r) => a + r.cap, 0);
   const scale = Math.max(8 * 60, ...rows.map((r) => Math.max(r.load, r.cap)));
   const due = plan.tasks.filter((t) => !t.done && t.deadline >= mon && t.deadline < addDays(mon, 7)).sort((a, b) => a.deadline - b.deadline);
+  // tasks due this week that don't fully fit: their deadline day shows "At risk" (3.9), in apricot, never red
+  const risky = due.filter((t) => taskStatus(t, plan.sessions) === "risk");
+  const riskDays = new Set(risky.map((t) => planDay(t.deadline - 1)));
 
   const nav = (
     <View style={s.nav}>
@@ -103,10 +106,28 @@ function Week() {
         </Text>
         <Text style={[s.small, { color: c.ink2 }]}>{copy.week.explain}</Text>
       </View>
+      {total === 0 && due.length === 0 && (
+        <View style={[s.emptyCard, { backgroundColor: c.surface, borderColor: c.line }, c.flat && { borderWidth: 1 }]}>
+          {offset === 0 && <Text style={[s.emptyTitle, { color: c.ink }]}>{copy.empty.week.title}</Text>}
+          <Text style={[s.emptyTxt, { color: c.ink2 }]}>{offset === 0 ? copy.empty.week.body : copy.empty.weekNext}</Text>
+          {offset === 0 && (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/add")} style={({ pressed }) => [s.emptyBtn, { backgroundColor: pressed ? c.primaryPress : c.primary }]}>
+              <Text style={[s.emptyBtnTxt, { color: c.onPrimary }]}>{copy.empty.week.action}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      {risky.length > 0 && (
+        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/fit/[id]", params: { id: risky[0].id } })}
+          style={({ pressed }) => [s.riskNote, { backgroundColor: c.accentSoft, opacity: pressed ? 0.8 : 1 }]}>
+          <Text style={[s.riskTxt, { color: c.onAccentSoft }]}>{copy.week.riskNote(risky.length, risky[0].title)}</Text>
+          <Text style={[s.riskLink, { color: c.onAccentSoft }]}>{copy.fit.open} ›</Text>
+        </Pressable>
+      )}
       <View style={{ gap: 2 }}>
         {rows.map((r) => (
           <LoadRow key={r.d} day={WD[new Date(r.d).getDay()]} date={fmtDate(r.d)} load={r.load} cap={r.cap} scale={scale}
-            today={r.d === planDay(now)} rest={r.rest} risk={false} />
+            today={r.d === planDay(now)} rest={r.rest && !riskDays.has(r.d)} risk={riskDays.has(r.d)} />
         ))}
       </View>
       {due.length > 0 && (
@@ -126,6 +147,14 @@ function Week() {
 
 const s = StyleSheet.create({
   nav: { flexDirection: "row", gap: 2 },
+  emptyCard: { gap: 12, padding: 16, borderRadius: radius.lg, marginBottom: 6 },
+  emptyTitle: { fontSize: 17, lineHeight: 23, fontFamily: "PlusJakartaSans_800ExtraBold" },
+  emptyTxt: { fontSize: 15, lineHeight: 22, fontFamily: "PlusJakartaSans_500Medium" },
+  emptyBtn: { minHeight: 46, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  emptyBtnTxt: { fontSize: 15, fontFamily: "PlusJakartaSans_800ExtraBold" },
+  riskNote: { gap: 4, padding: 14, borderRadius: radius.md + 2, marginBottom: 6 },
+  riskTxt: { fontSize: 14, lineHeight: 20, fontFamily: "PlusJakartaSans_600SemiBold" },
+  riskLink: { fontSize: 14, fontFamily: "PlusJakartaSans_800ExtraBold" },
   iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   sum: { gap: 2, marginTop: -space[3] },
   big: { fontSize: 30, lineHeight: 36, fontFamily: "PlusJakartaSans_800ExtraBold", letterSpacing: -0.9, fontVariant: ["tabular-nums"] },
