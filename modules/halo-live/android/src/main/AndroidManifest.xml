@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- lets the focus timer show as a pill in the status bar (Android 16 Live Updates); no prompt for the user -->
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+
+  <application>
+    <!-- wakes HALO's pill about once a minute to raise the water, and at each break -->
+    <receiver android:name="expo.modules.halolive.LiveTick" android:exported="false" />
+  </application>
+</manifest>

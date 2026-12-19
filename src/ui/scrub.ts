@@ -24,12 +24,13 @@ export function nearestTurn(x: number, m: number): number {
 }
 
 /** Every tick in the window as one path: tall at the centre, shorter toward the edges, like a dial seen from the front. */
-export function tickPath(pos: number, w: number): string {
+export function tickPath(pos: number, w: number, lo = -1e9, hi = 1e9): string {
   "worklet";
   const half = w / 2;
   const span = half / PX + 5;
   let d = "";
   for (let m = Math.ceil((pos - span) / 5) * 5; m <= pos + span; m += 5) {
+    if (m < lo || m > hi) continue;   // a duration has no ticks before 0 or past its end
     const x = (m - pos) * PX;
     const t = wrapDay(m);
     const len = t % 60 === 0 ? 25 : t % 15 === 0 ? 17 : 10;
