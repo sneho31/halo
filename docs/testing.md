@@ -1,7 +1,7 @@
 # Testing H.A.L.O.
 
 ```bash
-npm test             # all tests (about 216)
+npm test             # all tests (about 590)
 npm run typecheck    # TypeScript
 npx jest src/engine  # one folder
 npx jest -t "make room"   # tests whose name matches
@@ -32,7 +32,8 @@ CI runs the typecheck and every test on each push and pull request (`.github/wor
 
 ## Set-up notes
 
-- Jest uses the `jest-expo` preset. `jest.setup.js` runs Reanimated's test set-up; `package.json` points Jest at Reanimated's resolver and at the icon library's CommonJS build.
+- Jest uses the `jest-expo` preset. `jest.setup.js` runs Reanimated's test set-up; `jest.config.js` points Jest at Reanimated's resolver and at the icon library's CommonJS build.
+- **The tests go through the React Compiler, as the app does** (`jest.config.js`; Jest leaves it out by default). The compiler knows hooks by their name only. A hook or a store that is read like one must start with `use`: `const useModelStore = create(…)`, never `const store = create(…)`. With the wrong name it works without the compiler and crashes with it.
 - On Windows, install with `npm ci --ignore-scripts` (llama.rn's install script fails there; tests don't need it).
 
 ## On the phone
