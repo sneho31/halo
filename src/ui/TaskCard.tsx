@@ -6,7 +6,7 @@ import * as copy from "../copy";
 import { Badge } from "./Badge";
 import { Tidying } from "./Tidying";
 import { useTheme } from "./ThemeProvider";
-import { radius } from "./theme";
+import { FADED, radius } from "./theme";
 import { typeLabel } from "./today/model";
 
 /** A task's sessions still to come, in time order. */
@@ -30,7 +30,7 @@ export function TaskCard({ task: t, sessions, now, onPress }: { task: Task; sess
   const meta = `${t.open ? copy.taskPage.noDeadline : `Due ${relDayLower(t.deadline - 1, now)}`} · ${typeLabel[t.type]}`;
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
-      style={({ pressed }) => [s.card, { backgroundColor: c.surface, opacity: pressed ? 0.92 : 1 }, c.flat ? { borderWidth: 1, borderColor: c.line } : s.shadow]}>
+      style={({ pressed }) => [s.card, { backgroundColor: c.surface, opacity: (t.done ? FADED : 1) * (pressed ? 0.92 : 1) }, c.flat ? { borderWidth: 1, borderColor: c.line } : !t.done && s.shadow]}>
       <View style={[s.strip, { backgroundColor: strip }]} />
       <View style={s.top}>
         <Text style={[s.title, { color: c.ink }]} numberOfLines={big ? 2 : 1}>{t.title}</Text>
