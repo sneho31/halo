@@ -1,60 +1,84 @@
-# H.A.L.O.
+<div align="center">
 
-**Highly Autonomous Life Organizer.** Tell it a task in plain words ("client proposal by Friday, about 5 hours"), and it plans the work into your free time before the deadline, then adapts when your day changes.
+<img src="docs/images/banner.png" alt="HALO" />
 
-React Native app (Expo SDK 58, TypeScript). First release: Android.
+**Say what you need to get done. HALO finds the time.**
 
-## What it does
+[![tests](https://github.com/sneho31/halo/actions/workflows/tests.yml/badge.svg)](https://github.com/sneho31/halo/actions/workflows/tests.yml)
 
-- **Understands a sentence**, typed or spoken: title, deadline, length and kind of task. A rule parser answers at once; an optional on-phone AI model (Gemma 3 1B) improves messy sentences, offline.
-- **Plans it**: a scheduling engine places sessions before the deadline, around sleep, work, fixed plans and a daily limit, with a reason for every session.
-- **Adapts**: new tasks, new fixed times, missed sessions, the evening check-in and plan commands ("I can't work on Thursday", "move the report to Monday") re-plan the week, changing as little as possible, always with Undo.
-- **Works with Google Calendar** (optional): plans around the user's meetings, asks about unclear events, and can show deadlines and sessions in a separate HALO calendar. Setup: [docs/calendar.md](docs/calendar.md).
-- **Helps you start**: reminders before sessions, a focus timer with breaks, a first-step prompt, and a weekly review with running totals.
+[Features](#features) · [Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md)
 
-## Run it
+</div>
 
-H.A.L.O. needs a **development build**: Expo Go cannot load the on-phone AI, voice input or notifications.
+HALO (Highly Autonomous Life Organizer) is a planner for Android that does the planning. Type or say "quarterly report by Monday, about 6 hours", and it splits the work into sessions, puts them in your free time before the deadline, and moves them when your day changes.
 
-```bash
-npm ci --ignore-scripts   # on Windows, skip llama.rn's install script (it fails there and is not needed to run)
-npm start                 # Metro; open the installed development build on the phone
-```
+It runs on the phone. There is no account and no HALO server, and planning works offline.
 
-- **Web preview** (no AI, voice or notifications): `npm run web`, then open `http://localhost:8081/today?demo=1` for a busy sample week.
-- **Development build**: `eas build --profile development --platform android` (see `eas.json`), install the APK, then `npm start`.
-- **Daily build** (runs without the laptop, no demo tools): `eas build --profile daily --platform android`, then install the APK. New JavaScript reaches it with `eas update --channel daily --environment preview`: the app fetches it when it opens and uses it the next time. After a native change (a package, a plugin, anything in `modules/`), raise `version` in `app.json` and make a new build; an update only goes to builds with the same version.
-- **Over USB**: `adb reverse tcp:8081 tcp:8081`, then open the development build; it loads from the laptop in a few seconds.
-- **Demo tools**: long-press HALO on Today. Time travel, a busy sample week, test reminders, a faster focus timer and more.
+<img src="docs/images/gallery-1.png" alt="Four pictures: the planner that plans for you; your day, worked out; just say it, with a sentence turned into a task; and ways to make a task fit when it doesn't" />
 
-The on-phone AI model (806 MB) is downloaded inside the app: You → On-phone AI. Without it, the rule parser does everything.
+<img src="docs/images/gallery-2.png" alt="Four pictures: a week where no day gets too full; the focus timer; HALO moving a session after a meeting was added; and the home-screen widgets" />
 
-## Check it
+## Features
 
-```bash
-npm test             # Jest: about 210 tests
-npm run typecheck    # TypeScript
-PROPERTY_RUNS=2000 npx jest planner.property   # more random weeks for the engine's property tests
-```
-
-CI (`.github/workflows/tests.yml`) runs the typecheck and all tests on every push and pull request. How the tests are organised: [docs/testing.md](docs/testing.md).
-
-## Folders
-
-| Folder | What lives there |
+| | |
 |---|---|
-| `src/app/` | Screens (Expo Router: one file per screen; `(tabs)/` holds Today, Week, Tasks and You) |
-| `src/engine/` | Scheduling engine: planning, repair, making room, options when a task doesn't fit, focus rounds. Pure and deterministic |
-| `src/state/` | App state (Zustand) and the actions that change the plan: adding, moving, check-in, reminders, plan commands, weekly review |
-| `src/db/` | Local database (SQLite + Drizzle): schema, numbered migrations, repository |
-| `src/calendar/` | Google Calendar: sign-in and API, the demo calendar, which events are busy, HALO's own calendar, syncing |
-| `src/ai/` | Understanding a sentence: rule parser, on-phone model, merging the two, voice, plan commands |
-| `src/ui/` | Design system and shared components: theme (Light, Dark, Pitch black), time dial, cards, bottom bar |
-| `src/mascot/` | HALO, the mascot |
-| `src/copy/` | Every piece of app text, in one place |
-| `src/onboarding/` | The first run |
-| `assets/` | App icon, splash image and sounds |
+| **One sentence is enough** | Title, deadline, length and kind of task are read from plain words, typed or spoken. An optional AI model on the phone helps with messy sentences. |
+| **A plan that fits your day** | Sessions go around sleep, work, fixed times and a daily limit. Each one says why it is where it is. |
+| **Changes without the mess** | A new meeting or a missed session moves as little as possible. Bigger changes ask first, and there is Undo. |
+| **Honest about time** | If a task doesn't fit before its deadline, HALO says so right away and offers ways to make it fit. |
+| **Help with starting** | Reminders, a focus timer with breaks, and an evening check-in that re-plans what is left. |
+| **Learns your pace** | After five timed tasks of a kind, your real pace replaces the standard safety margin. |
+| **On the home screen** | Three widgets: Now, Now and next, and Quick add with a microphone. |
+| **Google Calendar** *(optional)* | Plans around your events, and can show the plan in a separate HALO calendar. |
 
-## How we work
+## Quick start
 
-One branch and one pull request per task (`feature/2.3-plan-actions`), reviewed by another member, merged only when CI is green. Commit messages are short and plain.
+You need Node 22 and, to run it on a phone, an Android device with a 64-bit ARM processor.
+
+```bash
+git clone https://github.com/sneho31/halo.git
+cd halo
+npm ci              # on Windows: npm ci --ignore-scripts
+npm run web         # then open http://localhost:8081/today?demo=1
+```
+
+The web preview opens with a busy sample week. It has no on-phone AI, notifications or widgets; those need a development build, because Expo Go can't load HALO's native code:
+
+```bash
+npx eas-cli build --profile development --platform android   # once, and after native changes
+npm start                                                    # then open the installed build
+```
+
+More on builds, updates and the demo tools: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+  A["Your sentence<br/>typed or spoken"] --> B["Rule parser"]
+  B -. "if installed" .-> C["On-phone AI"]
+  B --> D["Task"]
+  C -.-> D
+  D --> E["Scheduling engine"]
+  F["Sleep, work, fixed times,<br/>calendar, daily limit"] --> E
+  E --> G["Plan, with a reason<br/>for every session"]
+  G --> H["Today, widgets,<br/>reminders, focus timer"]
+```
+
+**The AI understands, the engine decides.** The language model only helps read a sentence. Every session is placed by a deterministic scheduler that checks the hard rules (never in your sleep, never over a fixed time, never after the deadline), so the same input always gives the same plan. The details are in [docs/architecture.md](docs/architecture.md).
+
+**Built with** React Native, Expo SDK 58, TypeScript, SQLite with Drizzle, Zustand, Reanimated, llama.rn with Gemma 3 1B, and Kotlin for the widgets and the live focus timer.
+
+## Documentation
+
+| | |
+|---|---|
+| [Architecture](docs/architecture.md) | How a sentence becomes a plan, the layers, and where data lives |
+| [Testing](docs/testing.md) | What is tested, how, and how to write a test |
+| [Google Calendar](docs/calendar.md) | How syncing works, and setting up Google sign-in |
+| [Contributing](CONTRIBUTING.md) | Set-up, branches, pull requests, builds and releases |
+| [Privacy](PRIVACY.md) · [Security](SECURITY.md) | What stays on the phone, what doesn't, and reporting a problem |
+
+## License
+
+Copyright © 2026 the HALO authors. All rights reserved; see [LICENSE](LICENSE). HALO uses open-source work by others, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
