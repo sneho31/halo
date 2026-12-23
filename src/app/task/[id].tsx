@@ -1,17 +1,20 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-import { ArrowLeft, Check, ChevronDown, Flag, Pencil, RotateCcw, Trash2 } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { Check, ChevronDown, Pencil, RotateCcw, Trash2 } from "lucide-react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useShallow } from "zustand/react/shallow";
 import * as copy from "../../copy";
 import { corrected, isActive } from "../../engine/planner";
-import { daysBetween, fmtDate, fmtDur, fmtRange, fmtTime, planDay, relDay, relSession, startOfDay, WD, weekday } from "../../engine/time";
-import type { Priority, Task } from "../../engine/types";
+import { addDays, atMinutes, daysBetween, fmtDate, fmtDayDate, fmtDur, fmtRange, fmtTime, MIN, planDay, relDay, relSession, startOfDay, WD, weekday } from "../../engine/time";
+import type { Task } from "../../engine/types";
 import { usePlan } from "../../state/store";
 import { Badge } from "../../ui/Badge";
-import { Segmented } from "../../ui/Segmented";
+import { PageBar } from "../../ui/Header";
+import { Button } from "../../ui/Button";
+import { Pill, ToggleRow } from "../../ui/kit";
+import { feel } from "../../ui/feel";
+import { openWindow } from "../../state/service";
 import { SessionCount } from "../../ui/SessionCount";
 import { byDay, isDone, lenMin, sessionsOf } from "../../ui/task/model";
 import { Btn, Card, DayStrip, MarginCard, p, PlanCard } from "../../ui/task/parts";
@@ -19,6 +22,37 @@ import { taskStatus } from "../../ui/TaskCard";
 import { useTheme } from "../../ui/ThemeProvider";
 import { TOUCH } from "../../ui/theme";
 import { typeLabel } from "../../ui/today/model";
+
+/** The task's name. Only the pen starts renaming, so a stray tap on the title does nothing. */
+function Title({ t }: { t: Task }) {
+  const { c } = useTheme();
+  const [open, setOpen] = useState(false);
+  const name = useRef<string | null>(null);   // what is typed, until it is saved
+  const save = useCallback(() => {
+    const v = name.current?.replace(/\s+/g, " ").trim();
+    name.current = null;
+    if (v && v !== usePlan.getState().tasks.find((x) => x.id === t.id)?.title) usePlan.getState().editTask(t.id, { title: v });   // left empty: the old name stays
+  }, [t.id]);
+  useEffect(() => save, [save]);   // going back while typing keeps the new name too
+  const close = () => { save(); setOpen(false); };
+  if (open) {
+    return (
+      <View style={s.titleRow}>
+        <TextInput autoFocus selectTextOnFocus multiline submitBehavior="blurAndSubmit" defaultValue={t.title} onChangeText={(v) => { name.current = v; }} onBlur={close} returnKeyType="done"
+          accessibilityLabel={copy.taskPage.name} selectionColor={c.primary} style={[s.titleInput, { color: c.ink, borderColor: c.primary, backgroundColor: c.surface }]} />
+        <Pressable accessibilityRole="button" accessibilityLabel={copy.taskPage.save} onPress={close} style={s.pen}><Check size={22} color={c.primary} strokeWidth={2.6} /></Pressable>
+      </View>
+    );
+  }
+  return (
+    <View style={s.titleRow}>
+      <Text accessibilityRole="header" style={[s.title, { color: c.ink }]}>{t.title}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={copy.taskPage.rename} onPress={() => { feel("light"); setOpen(true); }} style={({ pressed }) => [s.pen, s.penUp, pressed && { opacity: 0.5 }]}>
+        <Pencil size={19} color={c.ink3} />
+      </Pressable>
+    </View>
+  );
+}
 
 /** The optional first action of a task, edited in place. */
 function FirstStep({ t }: { t: Task }) {
@@ -28,9 +62,9 @@ function FirstStep({ t }: { t: Task }) {
   if (draft !== null) {
     return (
       <View style={s.stepRow}>
-        <TextInput autoFocus value={draft} onChangeText={setDraft} onSubmitEditing={save} accessibilityLabel="First step" placeholder="e.g. write the 3 main headings" placeholderTextColor={c.ink3}
+        <TextInput autoFocus value={draft} onChangeText={setDraft} onSubmitEditing={save} accessibilityLabel={copy.taskPage.firstStepHead} placeholder={copy.add.stepExample} placeholderTextColor={c.ink3}
           style={[s.stepInput, { color: c.ink, borderColor: c.lineStrong, backgroundColor: c.surface }]} />
-        <Btn onPress={save}>Save</Btn>
+        <Btn onPress={save}>{copy.taskPage.save}</Btn>
       </View>
     );
   }
@@ -42,39 +76,60 @@ function FirstStep({ t }: { t: Task }) {
   );
 }
 
-/** Edit plan: priority and the number of sessions. Shown in the page, under the plan card. */
-function EditPlan({ t, total, onClose }: { t: Task; total: number; onClose: () => void }) {
+const EFFORTS = [30, 60, 120, 180, 240, 360, 480];
+
+/** Edit the task: its name, when it's due, how long it takes, urgent and the number of sessions. Shown under the plan card. */
+function EditTask({ t, total, now, onClose }: { t: Task; total: number; now: number; onClose: () => void }) {
   const { c } = useTheme();
   const { editTask } = usePlan.getState();
+  const [name, setName] = useState(t.title);
+  const saveName = () => { const v = name.trim(); if (v && v !== t.title) editTask(t.id, { title: v }); else setName(t.title); };
+  // the next 7 days, and the current due day too when it is further out; picking a day keeps the time of day
+  const today = startOfDay(now);
+  const dueMin = Math.round((t.deadline - startOfDay(t.deadline)) / MIN) || 1439;
+  const days = [...new Set([...Array.from({ length: 7 }, (_, i) => addDays(today, i)), ...(t.open ? [] : [startOfDay(t.deadline - 1)])])].filter((d) => d >= today).sort((x, y) => x - y);
+  const efforts = EFFORTS.includes(t.estimate) ? EFFORTS : [...EFFORTS, t.estimate].sort((x, y) => x - y);
   return (
     <Card>
-      <Text style={[p.h3, { color: c.ink }]}>Edit plan</Text>
-      <View style={s.editRow}>
-        <Text style={[s.stepTxt, { color: c.ink }]}>Priority</Text>
-        <View style={{ width: 216 }}>
-          <Segmented label="Task priority" value={t.priority} onChange={(v: Priority) => editTask(t.id, { priority: v })}
-            options={[{ id: "low", label: "Low" }, { id: "normal", label: "Normal" }, { id: "high", label: "High" }]} />
-        </View>
+      <Text style={[p.h3, { color: c.ink }]}>{copy.taskPage.editTitle}</Text>
+      <Text style={[s.editLabel, { color: c.ink2 }]}>{copy.taskPage.name}</Text>
+      <TextInput value={name} onChangeText={setName} onEndEditing={saveName} onSubmitEditing={saveName} returnKeyType="done" accessibilityLabel={copy.taskPage.name}
+        style={[s.nameInput, { color: c.ink, borderColor: c.lineStrong, backgroundColor: c.surface }]} />
+      <Text style={[s.editLabel, { color: c.ink2 }]}>{copy.add.dueDate}</Text>
+      <View style={s.pills}>
+        {days.map((d) => (
+          <Pill key={d} pressed={!t.open && startOfDay(t.deadline - 1) === d} onPress={() => { feel("light"); editTask(t.id, { deadline: atMinutes(d, dueMin), open: false }); }}>
+            {d === today ? copy.add.dueToday : d === addDays(today, 1) ? copy.add.dueTomorrow : fmtDayDate(d)}
+          </Pill>
+        ))}
+        <Pill pressed={!!t.open} onPress={() => { feel("light"); if (!t.open) editTask(t.id, { deadline: openWindow(now), open: true }); }}>{copy.taskPage.noDeadline}</Pill>
+      </View>
+      <Text style={[s.editLabel, { color: c.ink2 }]}>{copy.add.howLong}</Text>
+      <View style={s.pills}>
+        {efforts.map((m) => (
+          <Pill key={m} pressed={t.estimate === m} onPress={() => { feel("light"); if (m !== t.estimate) editTask(t.id, { estimate: m, sessions: null }); }}>{m === 240 ? copy.add.halfDay : fmtDur(m)}</Pill>
+        ))}
       </View>
       <SessionCount type={t.type} effort={total} asked={t.estimate} value={t.sessions} onChange={(n) => editTask(t.id, { sessions: n ?? null })} />
-      <Btn kind="tonal" onPress={onClose}>Close</Btn>
+      <ToggleRow title={copy.add.urgent} sub={copy.add.urgentSub} value={!!t.urgent} onChange={(v) => editTask(t.id, { urgent: v })} last />
+      <Btn kind="tonal" onPress={onClose}>{copy.taskPage.close}</Btn>
     </Card>
   );
 }
 
 export default function TaskRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, session } = useLocalSearchParams<{ id: string; session?: string }>();
   const clock = usePlan((st) => st.prefs.clock);
-  return <TaskPage key={`${id}${clock}`} id={id} />;
+  return <TaskPage key={`${id}${clock}`} id={id} session={session} />;
 }
 
-/** A task's full page: the plan as a picture first, then the next session, then everything else. */
-function TaskPage({ id }: { id: string }) {
-  const { c, mode } = useTheme();
+/** A task's full page: the plan as a picture first, then the next session, then everything else. `session`: the one it was opened from, its buttons open. */
+function TaskPage({ id, session }: { id: string; session?: string }) {
+  const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const { now, tasks, sessions } = usePlan(useShallow((x) => ({ now: x.now, tasks: x.tasks, sessions: x.sessions })));
   const { finishTask, deleteTask } = usePlan.getState();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(session ?? null);
   const [editing, setEditing] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [shown, setShown] = useState<number[]>([]);
@@ -84,13 +139,7 @@ function TaskPage({ id }: { id: string }) {
   const back = () => (router.canGoBack() ? router.back() : router.replace("/tasks"));
 
   const t = tasks.find((x) => x.id === id);
-  const bar = (
-    <View style={[s.bar, { paddingTop: insets.top, backgroundColor: c.bg, borderBottomColor: scrolled ? c.line : "transparent" }]}>
-      <StatusBar style={mode === "light" ? "dark" : "light"} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={s.icon}><ArrowLeft size={22} color={c.ink} /></Pressable>
-      <Text numberOfLines={1} style={[s.barTitle, { color: c.ink, opacity: scrolled ? 1 : 0 }]}>{t?.title}</Text>
-    </View>
-  );
+  const bar = <PageBar title={t?.title ?? ""} scrolled={scrolled} onBack={back} />;
   if (!t) return <View style={{ flex: 1, backgroundColor: c.bg }}>{bar}<Text style={[s.gone, { color: c.ink2 }]}>{copy.taskPage.gone}</Text></View>;
 
   const total = corrected(t);
@@ -111,23 +160,20 @@ function TaskPage({ id }: { id: string }) {
       <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={s.wrap} scrollEventThrottle={32} onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 70)}>
         <View style={s.head}>
           <View style={[s.kicker, { borderLeftColor: strip }]}><Text style={[s.kickerTxt, { color: c.ink2 }]}>{typeLabel[t.type]}</Text></View>
-          <Text accessibilityRole="header" style={[s.title, { color: c.ink }]}>{t.title}</Text>
+          <Title t={t} />
           <Text style={[s.due, { color: c.ink2 }]}>
-            Due {WD[weekday(t.deadline - 1)]} {fmtDate(t.deadline - 1)}, {fmtTime(t.deadline)}
-            {!t.done && <> · <Text style={{ color: c.ink, fontFamily: "PlusJakartaSans_800ExtraBold" }}>{left < 0 ? copy.taskPage.dateGone : left === 0 ? "today" : `${left} day${left > 1 ? "s" : ""} left`}</Text></>}
+            {t.open ? copy.taskPage.noDeadline : `Due ${WD[weekday(t.deadline - 1)]} ${fmtDate(t.deadline - 1)}, ${fmtTime(t.deadline)}`}
+            {!t.done && !t.open && <> · <Text style={{ color: c.ink, fontFamily: "PlusJakartaSans_800ExtraBold" }}>{left < 0 ? copy.taskPage.dateGone : left === 0 ? copy.taskPage.dueToday : copy.taskPage.daysLeft(left)}</Text></>}
           </Text>
-          {st === "done" ? <Badge status="ontrack" label="Done" /> : <Badge status={st} />}
+          {st === "done" ? <Badge status="ontrack" label={copy.taskPage.doneBadge} /> : st === "risk" && <Badge status="risk" />}
         </View>
 
         {st === "risk" && (
-          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/fit/[id]", params: { id: t.id } })}
-            style={({ pressed }) => [s.fitBtn, { backgroundColor: pressed ? c.primaryPress : c.primary }]}>
-            <Text style={[s.fitTxt, { color: c.onPrimary }]}>{copy.fit.open}</Text>
-          </Pressable>
+          <Button size="lg" onPress={() => router.push({ pathname: "/fit/[id]", params: { id: t.id } })}>{copy.fit.open}</Button>
         )}
 
         <PlanCard t={t} all={all} total={total} now={now} onDay={jump} onEdit={() => setEditing(!editing)} />
-        {editing && !t.done && <EditPlan t={t} total={total} onClose={() => setEditing(false)} />}
+        {editing && !t.done && <EditTask t={t} total={total} now={now} onClose={() => setEditing(false)} />}
 
         {next && !t.done && (
           <Card soft>
@@ -137,10 +183,10 @@ function TaskPage({ id }: { id: string }) {
           </Card>
         )}
 
-        <MarginCard t={t} total={total} />
+        <MarginCard t={t} all={all} total={total} />
 
         <View style={s.list} onLayout={(e) => { listY.current = e.nativeEvent.layout.y; }}>
-          {h("Sessions", "tap one for details")}
+          {h(copy.taskPage.sessionsHead, copy.taskPage.sessionsHint)}
           {byDay(all).map((g) => {
             const label = relDay(g.day, planDay(now));
             const near = ["Today", "Tomorrow", "Yesterday"].includes(label);
@@ -161,14 +207,14 @@ function TaskPage({ id }: { id: string }) {
           {!all.length && <Text style={[p.read, { color: c.ink2 }]}>{copy.taskPage.noSessions}</Text>}
         </View>
 
-        {h("First step")}
+        {h(copy.taskPage.firstStepHead)}
         <FirstStep t={t} />
-        <Text style={[s.said, { color: c.ink3 }]}>You said: “{t.source}”</Text>
+        <Text style={[s.said, { color: c.ink3 }]}>{copy.taskPage.youSaid(t.source)}</Text>
       </ScrollView>
       <View style={[s.foot, { paddingBottom: insets.bottom + 12, backgroundColor: c.surface, borderTopColor: c.line }]}>
-        {t.done ? <Btn grow kind="outline" icon={RotateCcw} onPress={() => finishTask(id, false)}>Reopen task</Btn>
-          : <Btn grow icon={Check} onPress={() => finishTask(id, true)}>Mark task done</Btn>}
-        <Btn kind="outline" icon={Trash2} onPress={() => { deleteTask(id); back(); }}>Delete</Btn>
+        {t.done ? <Btn grow kind="outline" icon={RotateCcw} onPress={() => finishTask(id, false)}>{copy.taskPage.reopen}</Btn>
+          : <Btn grow icon={Check} onPress={() => finishTask(id, true)}>{copy.taskPage.wholeDone}</Btn>}
+        <Btn kind="outline" icon={Trash2} onPress={() => { deleteTask(id); back(); }}>{copy.taskPage.delete}</Btn>
       </View>
     </KeyboardAvoidingView>
   );
@@ -176,19 +222,20 @@ function TaskPage({ id }: { id: string }) {
 
 const B = "PlusJakartaSans_700Bold", X = "PlusJakartaSans_800ExtraBold";
 const s = StyleSheet.create({
-  fitBtn: { minHeight: 48, borderRadius: 999, alignItems: "center", justifyContent: "center", marginTop: -4 },
-  fitTxt: { fontSize: 15, fontFamily: "PlusJakartaSans_800ExtraBold" },
-  bar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, borderBottomWidth: 1 },
-  barTitle: { flex: 1, fontSize: 16, fontFamily: X }, icon: { width: TOUCH, height: 52, alignItems: "center", justifyContent: "center" },
   wrap: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 96, gap: 12 }, head: { alignItems: "flex-start", gap: 8, paddingBottom: 4 },
-  kicker: { paddingLeft: 10, borderLeftWidth: 4 }, kickerTxt: { fontSize: 13, fontFamily: B }, title: { fontSize: 27, lineHeight: 32, fontFamily: X },
-  due: { fontSize: 14.5, lineHeight: 20, fontFamily: "PlusJakartaSans_600SemiBold" },
-  h: { marginTop: 12, fontSize: 13, letterSpacing: 0.8, fontFamily: X }, hSub: { letterSpacing: 0, fontFamily: "PlusJakartaSans_600SemiBold" },
+  kicker: { paddingLeft: 10, borderLeftWidth: 4 }, kickerTxt: { fontSize: 13.5, fontFamily: B }, title: { flexShrink: 1, fontSize: 28, lineHeight: 34, fontFamily: X },
+  // the pen's 48 dp box is centred on the title's first line
+  titleRow: { flexDirection: "row", alignItems: "flex-start", alignSelf: "stretch" }, pen: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" }, penUp: { marginVertical: (34 - TOUCH) / 2 },
+  titleInput: { flex: 1, minWidth: 0, minHeight: TOUCH, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, borderWidth: 2, fontSize: 22, lineHeight: 28, fontFamily: X },
+  due: { fontSize: 15, lineHeight: 21, fontFamily: "PlusJakartaSans_600SemiBold" },
+  h: { marginTop: 12, fontSize: 13.5, letterSpacing: 0.8, fontFamily: X }, hSub: { letterSpacing: 0, fontFamily: "PlusJakartaSans_600SemiBold" },
   list: { gap: 12 }, past: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1 },
   nextLabel: { flexDirection: "row", alignItems: "center", gap: 8 }, nextDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 2.5 }, nextTime: { marginTop: 8, fontSize: 24, lineHeight: 30, fontFamily: X },
-  editRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 60 },
   step: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1 }, stepTxt: { flex: 1, fontSize: 15, fontFamily: B },
   stepRow: { flexDirection: "row", alignItems: "center", gap: 8 }, stepInput: { flex: 1, height: TOUCH, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1.5, fontSize: 16, fontFamily: "PlusJakartaSans_500Medium" },
-  said: { marginTop: 6, fontSize: 12.5, lineHeight: 18, fontFamily: "PlusJakartaSans_500Medium" }, gone: { padding: 20, fontSize: 15, fontFamily: "PlusJakartaSans_500Medium" },
+  editLabel: { marginTop: 6, fontSize: 13.5, fontFamily: B },
+  nameInput: { height: TOUCH, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1.5, fontSize: 16, fontFamily: "PlusJakartaSans_500Medium" },
+  pills: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  said: { marginTop: 6, fontSize: 12, lineHeight: 17, fontFamily: "PlusJakartaSans_500Medium" }, gone: { padding: 20, fontSize: 15, fontFamily: "PlusJakartaSans_500Medium" },
   foot: { flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1 },
 });

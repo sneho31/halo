@@ -18,7 +18,7 @@ const profileArb: fc.Arbitrary<Profile> = fc.record({
   wake: q(5 * 60, 9 * 60),
   awakeFor: q(14 * 60, 21 * 60),   // some bedtimes are after midnight
   workDays: weekdays,
-  workStart: q(7 * 60, 10 * 60),
+  workStart: fc.oneof({ weight: 3, arbitrary: q(7 * 60, 10 * 60) }, { weight: 1, arbitrary: q(18 * 60, 23 * 60) }),   // some work past midnight
   workLen: q(4 * 60, 9 * 60),
   dailyLimit: fc.integer({ min: 1, max: 16 }).map((n) => n * 30),
   restDays: fc.subarray([0, 1, 2, 3, 4, 5, 6], { maxLength: 2 }),
@@ -31,21 +31,21 @@ const profileArb: fc.Arbitrary<Profile> = fc.record({
 }));
 
 const commitmentArb = (i: number): fc.Arbitrary<Commitment> => fc.record({
-  days: weekdays, start: q(6 * 60, 21 * 60), len: q(30, 180),
-}).map((r) => ({ id: `c${i}`, title: `Fixed ${i}`, days: r.days, start: r.start, end: Math.min(1440, r.start + r.len) }));
+  days: weekdays, start: q(6 * 60, 23 * 60), len: q(30, 300),
+}).map((r) => ({ id: `c${i}`, title: `Fixed ${i}`, days: r.days, start: r.start, end: r.start + r.len }));
 
 const taskArb = (i: number): fc.Arbitrary<Task> => fc.record({
   days: fc.integer({ min: 0, max: 20 }),
   dueMin: fc.constantFrom(23 * 60 + 59, 12 * 60, 18 * 60),
   estimate: q(15, 1500),
   type: fc.constantFrom("focus" as const, "routine" as const, "learning" as const),
-  priority: fc.constantFrom("low" as const, "normal" as const, "high" as const),
   urgent: fc.integer({ min: 0, max: 9 }).map((n) => n === 0),
   sessions: fc.option(fc.integer({ min: 1, max: 6 }), { nil: undefined }),
+  margin: fc.option(q(0, 240), { nil: undefined, freq: 3 }),   // now and then the user trimmed the margin
 }).map((r) => ({
   id: `t${i}`, title: `Task ${i}`, source: "", deadline: atMinutes(addDays(DAY0, r.days), r.dueMin),
-  estimate: r.estimate, effortSource: "words" as const, type: r.type, priority: r.priority,
-  createdAt: DAY0, doneMin: 0, ...(r.urgent ? { urgent: true } : {}), ...(r.sessions ? { sessions: r.sessions } : {}),
+  estimate: r.estimate, effortSource: "words" as const, type: r.type,
+  createdAt: DAY0, doneMin: 0, ...(r.urgent ? { urgent: true } : {}), ...(r.sessions ? { sessions: r.sessions } : {}), ...(r.margin != null ? { margin: r.margin } : {}),
 }));
 
 const indexed = <T>(make: (i: number) => fc.Arbitrary<T>, max: number) =>

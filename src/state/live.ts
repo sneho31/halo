@@ -14,7 +14,7 @@ import * as copy from "../copy";
 import { clock } from "../engine/focus";
 import { elapsedMs, runState, type FocusRun } from "../engine/focusRun";
 import { fmtDur, fmtTime } from "../engine/time";
-import { glyphFor, type MascotGlyph } from "../mascot/glyph";
+import { HALO_GLYPH, type MascotGlyph } from "../mascot/glyph";
 
 export interface LivePart { focus: boolean; long: boolean; ms: number }
 
@@ -44,9 +44,9 @@ const PART_MS = (min: number) => min * 60_000;
 
 /**
  * The picture of a running focus timer for the phone. `appNow` is the app clock (it can be moved in demos); `realNow`
- * the phone's. `character` picks the mascot drawn in the pill (the cat unless the user chose the hooded figure).
+ * the phone's.
  */
-export function livePayload(run: FocusRun, title: string, voice: string, appNow: number, realNow: number, character = "halo"): LivePayload {
+export function livePayload(run: FocusRun, title: string, appNow: number, realNow: number): LivePayload {
   const st = runState(run, appNow);
   const el = elapsedMs(run, appNow);
   const parts: LivePart[] = run.segs.map((g) => ({ focus: g.kind === "focus", long: g.kind === "long", ms: PART_MS(g.min) }));
@@ -84,7 +84,7 @@ export function livePayload(run: FocusRun, title: string, voice: string, appNow:
     pausedLine: onBreak ? copy.live.pausedBreak(clock(st.left)) : copy.live.pausedRound(clock(st.left)),
     doneLine: copy.live.done(fmtDur(Math.max(1, Math.round(focusTotal / 60_000)))),
     labels: { channel: copy.live.channel, pause: copy.live.pause, resume: copy.live.resume, skip: copy.live.skip, finish: copy.live.finish, more: copy.live.more, paused: copy.live.chipPaused, done: copy.live.chipDone },
-    glyph: glyphFor(voice, character),
+    glyph: HALO_GLYPH,
     url: "halo://focus",
   };
 }

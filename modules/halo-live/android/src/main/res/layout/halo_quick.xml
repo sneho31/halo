@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick add, small: plus and microphone -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:background="@drawable/halo_w_clip" android:clipToOutline="true" android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView style="@style/HaloWFill" android:id="@+id/w_base" android:src="@drawable/halo_w_bg" android:tint="@color/halo_w_base" />
+  <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="7dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical">
+      <FrameLayout android:id="@+id/w_type" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="@string/halo_w_type">
+        <ImageView style="@style/HaloWEdge" android:id="@+id/w_type_edge" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_main_edge" />
+        <ImageView style="@style/HaloWFace" android:id="@+id/w_type_face" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_main" />
+        <ImageView style="@style/HaloWIcon" android:id="@+id/w_type_icon" android:layout_width="32dp" android:layout_height="32dp" android:src="@drawable/halo_w_plus" android:tint="@color/halo_w_on_main" android:layout_gravity="center" android:layout_marginBottom="1.5dp" />
+      </FrameLayout>
+      <FrameLayout android:id="@+id/w_voice" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp" android:contentDescription="@string/halo_w_voice">
+        <ImageView style="@style/HaloWEdge" android:id="@+id/w_voice_edge" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_key_edge" />
+        <ImageView style="@style/HaloWFace" android:id="@+id/w_voice_face" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_key" />
+        <ImageView style="@style/HaloWIcon" android:id="@+id/w_voice_icon" android:layout_width="29dp" android:layout_height="29dp" android:src="@drawable/halo_w_mic" android:tint="@color/halo_w_on_key" android:layout_gravity="center" android:layout_marginBottom="1.5dp" />
+      </FrameLayout>
+    </LinearLayout>
+  </FrameLayout>
+</FrameLayout>

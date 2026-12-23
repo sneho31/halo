@@ -23,8 +23,8 @@ export function round15(min: number): number { return Math.round(min / 15) * 15;
 export function floor15(min: number): number { return Math.floor(min / 15) * 15; }
 export function mondayOf(ms: number): number { const d = startOfDay(ms); const wd = weekday(d); return addDays(d, wd === 0 ? -6 : 1 - wd); }
 
-/** The user's clock: 24-hour ("17:30") or 12-hour ("5:30 PM"). Set once from the saved setting. */
-let clock12 = false;
+/** The user's clock: 12-hour ("5:30 PM") unless they picked 24-hour ("17:30"). Set once from the saved setting. */
+let clock12 = true;
 export function setClock12(on: boolean): void { clock12 = on; }
 export function isClock12(): boolean { return clock12; }
 
@@ -32,14 +32,21 @@ export function fmtClock(minutes: number): string {
   const m = ((minutes % 1440) + 1440) % 1440;
   const h = Math.floor(m / 60);
   if (!clock12) return `${h}:${pad(m % 60)}`;
-  return `${h % 12 === 0 ? 12 : h % 12}:${pad(m % 60)} ${h < 12 ? "AM" : "PM"}`;
+  return `${h % 12 === 0 ? 12 : h % 12}:${pad(m % 60)}\u00a0${h < 12 ? "AM" : "PM"}`;   // no line ends between the two
 }
-/** An end time: the end of the day is "24:00" (or "Midnight"), not "0:00". */
-export function fmtEnd(minutes: number): string { return minutes >= 1440 ? (clock12 ? "Midnight" : "24:00") : fmtClock(minutes); }
+/** For tight spots: "6 PM" for 6:00 PM. The 24-hour clock stays "18:00". */
+export function fmtShort(minutes: number): string { return clock12 ? fmtClock(minutes).replace(":00", "") : fmtClock(minutes); }
+/** An end time: the end of the day is "24:00" (or "Midnight"), not "0:00". Past it, it is the next day's time. */
+export function fmtEnd(minutes: number): string { return minutes === 1440 ? (clock12 ? "Midnight" : "24:00") : fmtClock(minutes); }
+/** Two times side by side. AM or PM is said once when they share it: "5:30 – 6:30 PM", but "11:00 AM – 1:00 PM". */
+export function fromTo(a: string, b: string): string { return `${clock12 && a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a} – ${b}`; }
 /** A fixed time's hours: "18:00 – 19:30", or "All day". */
-export function fmtSpan(start: number, end: number): string { return start <= 0 && end >= 1440 ? "All day" : `${fmtClock(start)} – ${fmtEnd(end)}`; }
+export function fmtSpan(start: number, end: number): string { return start === 0 && end === 1440 ? "All day" : fromTo(fmtClock(start), fmtEnd(end)); }
 export function fmtTime(ms: number): string { return fmtClock(minutesOfDay(ms)); }
-export function fmtRange(a: number, b: number): string { return `${fmtTime(a)} – ${fmtTime(b)}`; }
+export function fmtRange(a: number, b: number): string { return fromTo(fmtTime(a), fmtTime(b)); }
+/** Words that stay on one line together: "24 h", "18:00 – 19:00", "Sun 3 Jan" (a dash needs its own mark, or a line may end after it). */
+export const whole = (t: string) => t.replace(/ /g, "\u00a0").replace(/–/g, "–\ufeff");
+
 export function fmtDur(min: number): string {
   const m = Math.max(0, Math.round(min));
   const h = Math.floor(m / 60), r = m % 60;
@@ -71,14 +78,17 @@ export function partOfDay(ms: number): "Morning" | "Afternoon" | "Evening" {
  * The day a moment belongs to. A day ends at bedtime, not at 0:00: for someone who sleeps at 2:30,
  * 1:00 on Wednesday is still Tuesday. With a bedtime before midnight this is simply the calendar day.
  */
-export function dayOf(ms: number, p: { sleep: number; wake: number }): number {
+export function dayOf(ms: number, p: { sleep: number; wake: number; late?: { day: string; until: number } }): number {
   const day = startOfDay(ms);
+  // a late night: until its new bedtime, the small hours still belong to the evening before
+  const prev = addDays(day, -1);
+  if (p.late && p.late.day === dayKey(prev) && ms < atMinutes(prev, p.late.until)) return prev;
   return p.sleep <= p.wake && minutesOfDay(ms) < p.sleep ? addDays(day, -1) : day;
 }
 
 /** The same for the screens, with the user's own sleep times (set when the plan is loaded). */
-let night = { sleep: 1440, wake: 0 };
-export function setNight(p: { sleep: number; wake: number }): void { night = { sleep: p.sleep, wake: p.wake }; }
+let night: { sleep: number; wake: number; late?: { day: string; until: number } } = { sleep: 1440, wake: 0 };
+export function setNight(p: { sleep: number; wake: number; late?: { day: string; until: number } }): void { night = { sleep: p.sleep, wake: p.wake, late: p.late }; }
 export function planDay(ms: number): number { return dayOf(ms, night); }
 export const samePlanDay = (a: number, b: number): boolean => planDay(a) === planDay(b);
 /** "Today", "Thu 3 Dec" and so on for a session; after midnight "Tonight" or "Thu 3 Dec night", so 0:30 is never read as the wrong day. */

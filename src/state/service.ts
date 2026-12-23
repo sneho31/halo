@@ -4,18 +4,18 @@
   No UI here, and any database works (expo-sqlite on the phone, sql.js in tests).
 */
 import type { Parsed } from "../ai/ruleParser";
-import { startNowSession, autoMoveInput, busyIntervalsFor, corrected, diffPlans, isActive, makeRoom, planAll, unpinInside } from "../engine/planner";
-import { addDays, dayOf, MIN, planDay } from "../engine/time";
+import { startNowSession, autoMoveInput, busyIntervalsFor, corrected, diffPlans, isActive, makeRoom, ownShort, planAll, planMargin, unpinInside } from "../engine/planner";
+import { addDays, atMinutes, dayOf, MIN, planDay } from "../engine/time";
 import { planAs } from "./checkin";
-import type { Commitment, FitOption, Move, PlanInput, Priority, Session, Task } from "../engine/types";
-import { setOverrides, listSessions, getSettings, loadPlanInput, newId, type Boldness, recordChangeSet, saveCommitment, savePlan } from "../db/repo";
+import type { Commitment, FitOption, Move, PlanInput, Session, Task } from "../engine/types";
+import { setLate, setOverrides, listSessions, listTasks, saveTask, loadPlanInput, newId, recordChangeSet, saveCommitment, savePlan } from "../db/repo";
 import type { HaloDb } from "../db/types";
 
 /** Default effort when nothing was said, until the on-phone AI guesses better (task 2.4). */
 export const DEFAULT_EFFORT_MIN = 120;
 
 /** What the user changed in the Add sheet before tapping "Plan it". */
-export interface TaskEdit { deadline?: number; estimate?: number; priority?: Priority; sessions?: number; firstStep?: string }
+export interface TaskEdit { deadline?: number; /** "No deadline": the deadline is a two-week window */ open?: boolean; estimate?: number; urgent?: boolean; sessions?: number; firstStep?: string }
 
 /** A task from what HALO understood (plus the user's edits). Null when it is not a task, or the deadline is still missing. */
 export function taskFromParsed(p: Parsed, text: string, now: number, id = newId(), edit: TaskEdit = {}): Task | null {
@@ -26,8 +26,9 @@ export function taskFromParsed(p: Parsed, text: string, now: number, id = newId(
     id, title: p.title, source: text.trim(), deadline,
     estimate: edit.estimate ?? p.estimate ?? DEFAULT_EFFORT_MIN,
     effortSource: edit.estimate != null || p.effortState === "solid" ? "words" : "guess",
-    type: p.type, priority: edit.priority ?? p.priority, createdAt: now, doneMin: 0,
-    ...(p.urgent ? { urgent: true } : {}),
+    type: p.type, createdAt: now, doneMin: 0,
+    ...(edit.urgent ?? p.urgent ? { urgent: true } : {}),
+    ...(edit.open ? { open: true } : {}),
     ...(edit.sessions ? { sessions: edit.sessions } : {}),
     ...(step ? { firstStep: step } : {}),
   };
@@ -48,31 +49,27 @@ export interface AddResult {
   unplaced: number;
   /** minutes the task needs, with the safety margin for optimistic estimates (tasks only) */
   needed?: number;
+  /** the fixed time that was saved */
+  fixed?: string;
   /** sessions of other tasks that moved to make room */
   moved: Move[];
   /** sessions moved to make room: the sessions as they were, for Undo */
   undo?: Session[];
   /** the new plan, not saved yet: the moves need the user's OK first (task 3.1) */
   pending?: Session[];
-  /** moves that would help, but that the user's Rescheduling setting says to ask about first */
-  offer?: Move[];
 }
 
-/** The Rescheduling setting (H5, I7). Balanced: up to 3 sessions, all of them today or tomorrow; anything more asks first. */
-export function mayMove(boldness: Boldness, moved: Move[], now: number): boolean {
-  if (boldness === "ask") return moved.length === 0;
-  return boldness === "auto" || (moved.length <= 3 && moved.every((m) => planDay(m.from) < addDays(planDay(now), 2)));
+/** HALO may move sessions by itself (with Undo) when the change is small: up to 3, all today or tomorrow. Bigger asks first (H5, I7). */
+export function mayMove(moved: Move[], now: number): boolean {
+  return moved.length <= 3 && moved.every((m) => planDay(m.from) < addDays(planDay(now), 2));
 }
 
-/** Move sessions of later-due tasks so that this task fits better. With `ask`, only when the setting allows it. */
+/** Move sessions of later-due tasks so that this task fits better. With `ask`, a big change waits: it is one of the ways the card offers (fitOptions). */
 export function makeRoomFor(db: HaloDb, taskId: string, now: number, ask = false): AddResult | null {
   const input = loadPlanInput(db, now);
   const task = input.tasks.find((t) => t.id === taskId);
   const room = makeRoom(input, taskId);
-  if (!task || !room) return null;
-  if (ask && !mayMove(getSettings(db, now).boldness, room.moved, now)) {
-    return { unplaced: planAll(input, { keepExisting: true }).unplaced[taskId] ?? 0, needed: corrected(task), moved: [], offer: room.moved };
-  }
+  if (!task || !room || (ask && !mayMove(room.moved, now))) return null;
   db.transaction((t) => {
     const tx = t as unknown as HaloDb;
     savePlan(tx, { sessions: room.sessions }, now);
@@ -150,9 +147,12 @@ function replanMoved(db: HaloDb, input: PlanInput, sessions: Session[], moved: S
   let plan = planAll({ ...input, sessions }, { keepExisting: true });
   const short = input.tasks.filter((t) => (plan.unplaced[t.id] ?? 0) > 0).sort((x, y) => x.deadline - y.deadline);
   for (const t of short) {
-    // a task due later may become "At risk", with more days left to recover
-    const room = makeRoom({ ...input, sessions: plan.sessions }, t.id, { yieldLater: true });
-    if (room) plan = { sessions: room.sessions, unplaced: { ...plan.unplaced, [t.id]: room.unplaced } };
+    // for the user's own hours a task due later may become "At risk", with more days left to recover;
+    // the margin only gets room that costs no other task anything
+    for (const yieldLater of ownShort(t, plan.sessions) > 0 ? [true, false] : [false]) {
+      const room = (plan.unplaced[t.id] ?? 0) > 0 ? makeRoom({ ...input, sessions: plan.sessions }, t.id, { yieldLater }) : null;
+      if (room) plan = { sessions: room.sessions, unplaced: { ...plan.unplaced, [t.id]: room.unplaced } };
+    }
   }
   const before = new Set(sessions.map((s) => s.id));
   // the earliest new session of a task inherits the earliest moved one's time, and so on in order
@@ -171,6 +171,19 @@ function replanMoved(db: HaloDb, input: PlanInput, sessions: Session[], moved: S
  * (UX principle R7: no message, no blame, no counter). Each becomes "moved" and the work left is planned again.
  * Today's own unmarked sessions wait for the evening check-in. Safe to run on every app start.
  */
+/** How far ahead a task with no deadline is planned. */
+export const OPEN_DAYS = 14;
+/** The planning window of a task with no deadline: the end of the day two weeks from now. */
+export const openWindow = (now: number) => atMinutes(addDays(now, OPEN_DAYS), 1439);
+
+/**
+ * Tasks with no deadline keep their window two weeks ahead: once it is closer than 10 days it moves out again.
+ * Only the window moves (no re-plan): sessions already planned stay valid, and the next re-plan uses the room.
+ */
+export function rollOpenTasks(db: HaloDb, now: number): void {
+  for (const t of listTasks(db)) if (t.open && !t.done && t.deadline < addDays(now, 10)) saveTask(db, { ...t, deadline: openWindow(now) }, now);
+}
+
 export function carryForward(db: HaloDb, now: number): number {
   const input = loadPlanInput(db, now);
   const today = dayOf(now, input.profile);
@@ -287,8 +300,8 @@ export function endFocus(db: HaloDb, sessionId: string, result: FocusEnd, focuse
 }
 
 /**
- * One of the ways to make a task fit (task 3.3, from fitOptions): longer days, a rest day used once, a later
- * deadline, or a session right now. Each was already checked by re-planning, so it works. "Plan what fits" changes
+ * One of the ways to make a task fit (task 3.3, from fitOptions): a smaller margin, longer days, a rest day used
+ * once, a later deadline, or a session right now. Each was already checked by re-planning, so it works. "Plan what fits" changes
  * nothing. Returns the session started for "Do it now".
  */
 export function applyFit(db: HaloDb, taskId: string, opt: FitOption, now: number): Session | null {
@@ -301,12 +314,46 @@ export function applyFit(db: HaloDb, taskId: string, opt: FitOption, now: number
     savePlan(db, { sessions: [...input.sessions, s] }, now);
     return s;
   }
+  if (opt.margin != null) {
+    const { task: t, plan } = planMargin(input, task, opt.margin);
+    savePlan(db, { tasks: [t], sessions: plan.sessions }, now);
+    return null;
+  }
+  if (opt.room) { makeRoomFor(db, taskId, now); return null; }
+  if (opt.deadline) {
+    const t = { ...task, deadline: opt.deadline };
+    replanMoved(db, { ...input, tasks: input.tasks.map((x) => (x.id === taskId ? t : x)) }, input.sessions, [], now, [t]);
+    return null;
+  }
+  // longer days, a rest day or a late night: the new time is for this task first, as the card tested it, and nothing else moves
   const overrides = { ...input.overrides, ...(opt.overrides ?? {}) };
   if (opt.overrides) setOverrides(db, overrides);
-  const t = opt.deadline ? { ...task, deadline: opt.deadline } : task;
-  const tasks = input.tasks.map((x) => (x.id === taskId ? t : x));
-  replanMoved(db, { ...input, overrides, tasks }, input.sessions, [], now, opt.deadline ? [t] : []);
+  if (opt.late) setLate(db, opt.late);
+  const profile = opt.late ? { ...input.profile, late: opt.late } : input.profile;
+  savePlan(db, { sessions: planAll({ ...input, profile, overrides }, { keepExisting: true, first: taskId }).sessions }, now);
   return null;
+}
+
+/**
+ * The user's calendar changed (connected, an event added or moved, an answer to "Can I plan here?"): re-plan around
+ * it in one transaction. A new busy event wins over an older pin, as a new fixed time does; only sessions that now
+ * clash move, and the moves are recorded for Undo (or wait for the user's OK, as with any other change).
+ */
+export function replanForCalendar(db: HaloDb, now: number, trigger: string, busy: [number, number][], allow?: (moved: Move[]) => boolean): AddResult {
+  let out: AddResult = { unplaced: 0, moved: [] };
+  db.transaction((t) => {
+    const tx = t as unknown as HaloDb;
+    const input = loadPlanInput(tx, now);
+    const result = planAll({ ...input, sessions: unpinInside(input.sessions, busy) }, { keepExisting: true });
+    const open = new Set(input.tasks.filter((x) => !x.done).map((x) => x.id));
+    const moved = diffPlans(input.sessions.filter((s) => open.has(s.taskId)), result.sessions, input.tasks, now, busy);
+    const unplaced = Object.values(result.unplaced).reduce((a, b) => a + b, 0);
+    if (moved.length && allow && !allow(moved)) { out = { unplaced, moved, pending: result.sessions }; return; }
+    savePlan(tx, { sessions: result.sessions }, now);
+    if (moved.length) recordChangeSet(tx, trigger, true, moved, now);
+    out = { unplaced, moved };
+  });
+  return out;
 }
 
 /** "Apply changes": save the plan the user approved. */

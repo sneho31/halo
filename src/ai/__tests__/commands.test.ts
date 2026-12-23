@@ -5,7 +5,7 @@ import { parseCommand } from "../commands";
 const now = new Date(2026, 11, 1, 10).getTime();   // Tuesday
 const today = startOfDay(now);
 const next = (wd: number) => addDays(today, ((wd - weekday(today) + 7) % 7) || 7);
-const task = (id: string, title: string): Task => ({ id, title, source: title, deadline: addDays(now, 5), estimate: 120, effortSource: "words", type: "focus", priority: "normal", createdAt: 0, doneMin: 0 });
+const task = (id: string, title: string): Task => ({ id, title, source: title, deadline: addDays(now, 5), estimate: 120, effortSource: "words", type: "focus", createdAt: 0, doneMin: 0 });
 const TASKS = [task("r", "Client report"), task("s", "Slides for the design review"), task("g", "Read chapter 4"), task("r2", "Lab report"), task("t", "Tax papers")];
 const cmd = (s: string) => parseCommand(s, now, TASKS);
 

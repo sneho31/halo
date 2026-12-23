@@ -1,0 +1,37 @@
+<resources>
+  <!-- Calm Teal, dark: what a widget shows in the picker and before HALO is first opened (widgetColours in src/state/widgets.ts) -->
+  <color name="halo_w_base">#182121</color>
+  <color name="halo_w_card">#262f2f</color>
+  <color name="halo_w_card_edge">#151a1a</color>
+  <color name="halo_w_hero">#234f4e</color>
+  <color name="halo_w_hero_edge">#152f2f</color>
+  <color name="halo_w_on_hero">#ECF3F2</color>
+  <color name="halo_w_on_hero2">#A6DCD9</color>
+  <color name="halo_w_track">#4b706f</color>
+  <color name="halo_w_now">#FFB088</color>
+  <color name="halo_w_now_pale">#FFC29E</color>
+  <color name="halo_w_go">#FFB088</color>
+  <color name="halo_w_go_edge">#bd6f48</color>
+  <color name="halo_w_on_go">#2A1408</color>
+  <color name="halo_w_quiet">#436968</color>
+  <color name="halo_w_quiet_edge">#132b2b</color>
+  <color name="halo_w_ink">#E3ECEB</color>
+  <color name="halo_w_ink2">#AEBFBD</color>
+  <color name="halo_w_ink3">#8FA19F</color>
+  <color name="halo_w_line">#3b4444</color>
+  <color name="halo_w_main">#6CCBC7</color>
+  <color name="halo_w_main_edge">#3f7673</color>
+  <color name="halo_w_on_main">#00201F</color>
+  <color name="halo_w_key">#3b4443</color>
+  <color name="halo_w_key_edge">#202525</color>
+  <color name="halo_w_on_key">#E3ECEB</color>
+  <color name="halo_w_warn_bg">#33251C</color>
+  <color name="halo_w_warn_fg">#FFCBAE</color>
+  <color name="halo_w_kind">#7FD3D0</color>
+  <color name="halo_w_kind2">#93A8DD</color>
+  <color name="halo_w_halo_body">#BFEAE1</color>
+  <color name="halo_w_halo_low">#8FD3CA</color>
+  <color name="halo_w_halo_eye">#0B2C2F</color>
+  <color name="halo_w_halo_now">#FFB088</color>
+  <color name="halo_w_halo_now_low">#E98855</color>
+</resources>

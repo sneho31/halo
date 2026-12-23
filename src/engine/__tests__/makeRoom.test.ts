@@ -6,7 +6,7 @@ const mon = new Date(2026, 10, 30).getTime();
 const tue = addDays(mon, 1);
 const task = (id: string, estimate: number, dueIn: number): Task => ({
   id, title: id, source: "", deadline: atMinutes(addDays(mon, dueIn), 1439), estimate, effortSource: "words",
-  type: "routine", priority: "normal", createdAt: mon, doneMin: 0,
+  type: "routine", createdAt: mon, doneMin: 0,
 });
 const at = (taskId: string, start: number, len: number, pinned = false): Session =>
   ({ id: `${taskId}-1`, taskId, start: atMinutes(tue, start), end: atMinutes(tue, start + len), state: "planned", reason: "", more: [], ...(pinned ? { pinned } : {}) });

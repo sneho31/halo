@@ -6,7 +6,6 @@
 */
 import * as copy from "../copy";
 import { freshStartDay } from "./review";
-import type { Voice } from "../db/repo";
 import { corrected, isActive } from "../engine/planner";
 import { dayKey, planDay, minutesOfDay, sameDay, startOfDay, addDays, weekday, WD_LONG, fmtDur } from "../engine/time";
 import type { Session, Task } from "../engine/types";
@@ -24,18 +23,16 @@ export const BUBBLE_MS = 6000, SNACK_MS = 5000, UNDO_MS = 8000;
 /** An undo older than this is no longer offered when the message is opened again. */
 export const UNDO_FRESH_MS = 10 * 60_000;
 
-export function route(m: HaloMsg, voice: Voice): Place {
-  if (voice === "off") return m.ask ? "none" : "snack";   // a question needs HALO; information is always given
-  if (m.kind === "system") return "snack";
-  if (voice === "quiet" && m.kind === "chat") return m.undo ? "snack" : "none";   // a message with Undo is never hidden
-  return "bubble";
+/** System messages are a short note at the bottom; everything else HALO says in his bubble. */
+export function route(m: HaloMsg): Place {
+  return m.kind === "system" ? "snack" : "bubble";
 }
 
 const MAIN = ["/today", "/week", "/tasks", "/you"];
 
 /** Where the message shows on this page. Never over typing or a sheet: there it waits. */
-export function placeOn(path: string, m: HaloMsg, voice: Voice): Place {
-  const r = route(m, voice);
+export function placeOn(path: string, m: HaloMsg): Place {
+  const r = route(m);
   if (MAIN.includes(path)) return r;
   if (path.startsWith("/task/")) return r === "snack" || (r === "bubble" && m.undo) ? "snack" : "none";
   return "none";
@@ -66,9 +63,9 @@ export function addedMsg(t: Task, sessions: Session[], unplaced: number, moved: 
   const due = sameDay(end, now) ? copy.halo.tonight : sameDay(end, addDays(startOfDay(now), 1)) ? copy.halo.endOfTomorrow
     : end < addDays(startOfDay(now), 7) ? WD_LONG[weekday(end)] : copy.halo.theDeadline;
   const room = moved ? ` ${copy.halo.madeRoom(moved)}` : "";
-  if (unplaced > 0 && !mine.length) return { text: copy.halo.noneFits(quote(t.title)) + room, state: "explaining", kind: "change", feel: "warn", undo };
-  if (unplaced > 0) return { text: copy.halo.partPlanned(quote(t.title), fmtDur(unplaced)) + room, state: "explaining", kind: "change", feel: "warn", undo };
-  return { text: copy.halo.planned(mine.length, quote(t.title), days, due) + room, state: moved ? "explaining" : "happy", kind: moved ? "change" : "chat", feel: "planned", undo };
+  if (unplaced > 0 && !mine.length) return { text: copy.halo.noneFits(quote(t.title)) + room, state: "worried", kind: "change", feel: "warn", undo };
+  if (unplaced > 0) return { text: copy.halo.partPlanned(quote(t.title), fmtDur(unplaced)) + room, state: "worried", kind: "change", feel: "warn", undo };
+  return { text: (t.open ? copy.halo.plannedOpen(mine.length, quote(t.title), days) : copy.halo.planned(mine.length, quote(t.title), days, due)) + room, state: moved ? "explaining" : "happy", kind: moved ? "change" : "chat", feel: "planned", undo };
 }
 
 /** What HALO says after a session is marked done. */

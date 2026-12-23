@@ -22,4 +22,7 @@ repositories {
 dependencies {
   // NotificationCompat.ProgressStyle (the Live Update's bar with segments and a marker) arrived in androidx.core 1.17
   implementation 'androidx.core:core-ktx:1.17.0'
+  // the quick-add sheet is a second React screen (QuickAddActivity), in its own see-through window
+  implementation 'com.facebook.react:react-android'
+  implementation 'androidx.appcompat:appcompat:1.7.0'
 }

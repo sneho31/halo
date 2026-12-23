@@ -10,12 +10,8 @@ import { SectionTitle } from "../../ui/kit";
 import { Screen, ScreenTitle } from "../../ui/Screen";
 import { TaskCard } from "../../ui/TaskCard";
 import { useTheme } from "../../ui/ThemeProvider";
+import { withClock } from "../../ui/withClock";
 
-/** Re-draw when the clock format changes (see TodayRoute). */
-export default function TasksRoute() {
-  const clock = usePlan((st) => st.prefs.clock);
-  return <Tasks key={clock} />;
-}
 
 /** Every task, grouped by when it's due. Tapping one opens its page. */
 function Tasks() {
@@ -34,12 +30,13 @@ function Tasks() {
     <Screen header={<ScreenTitle kicker={copy.taskPage.counts(open.length, done.length)} title={copy.tabs.tasks} />}>
       {tasks.length === 0 && (
         <View style={s.empty}>
-          {usePlan.getState().voice !== "off" && <Halo state="hello" size={80} />}
+          <Halo state="hello" size={80} />
           <Text style={[s.emptyTxt, { color: c.ink2 }]}>{copy.taskPage.none}</Text>
         </View>
       )}
-      {group(copy.taskPage.thisWeek, open.filter((t) => t.deadline < nextMonday))}
-      {group(copy.taskPage.later, open.filter((t) => t.deadline >= nextMonday))}
+      {group(copy.taskPage.thisWeek, open.filter((t) => !t.open && t.deadline < nextMonday))}
+      {group(copy.taskPage.later, open.filter((t) => !t.open && t.deadline >= nextMonday))}
+      {group(copy.taskPage.noDeadline, open.filter((t) => t.open))}
       {group(copy.taskPage.done, done)}
     </Screen>
   );
@@ -50,3 +47,5 @@ const s = StyleSheet.create({
   empty: { alignItems: "center", gap: 14, paddingVertical: 32, paddingHorizontal: 12 },
   emptyTxt: { textAlign: "center", fontSize: 15, lineHeight: 22, fontFamily: "PlusJakartaSans_500Medium" },
 });
+
+export default withClock(Tasks);

@@ -4,7 +4,7 @@ import { accuracyWords, freshStartDay, weekReview } from "../review";
 
 const mon = new Date(2026, 10, 30).getTime();
 const at = (d: number, h: number) => atMinutes(addDays(mon, d), h * 60);
-const task = (id: string, estimate: number, done = false, deadline = at(4, 23)): Task => ({ id, title: id, source: id, deadline, estimate, effortSource: "words", type: "focus", priority: "normal", createdAt: 0, doneMin: 0, done });
+const task = (id: string, estimate: number, done = false, deadline = at(4, 23)): Task => ({ id, title: id, source: id, deadline, estimate, effortSource: "words", type: "focus", createdAt: 0, doneMin: 0, done });
 const ses = (id: string, taskId: string, d: number, h: number, len: number, state: Session["state"], extra: Partial<Session> = {}): Session => ({ id, taskId, start: at(d, h), end: at(d, h) + len * MIN, state, reason: "", more: [], ...extra });
 
 test("running totals only: what was done, never what was missed", () => {

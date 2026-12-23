@@ -1,37 +1,54 @@
 import { router } from "expo-router";
-import { CalendarDays, Clock, Flag, Lock, Mic, Plus, Repeat, Sparkles, X } from "lucide-react-native";
+import { Mic, Sparkles, X } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { parseTask, type Parsed } from "../ai/ruleParser";
-import { useGemma, warmGemma } from "../ai/useGemma";
-import { worthAsking } from "../ai/refine";
-import { SignalLoader } from "./SignalLoader";
-import { FitCard } from "./FitCard";
-import { CommandCard } from "./CommandCard";
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { parseCommand } from "../ai/commands";
+import { suggestFirstStep } from "../ai/firstStep";
 import { recall } from "../ai/learned";
-import { STEP_PROMPT_MIN, suggestFirstStep } from "../ai/firstStep";
+import { worthAsking } from "../ai/refine";
+import { parseTask, type Parsed } from "../ai/ruleParser";
+import { ahead, nextWords } from "../ai/nextWords";
+import { dayAnswers, eventIn, LENGTH_ANSWERS, nextPart, practiceIn, without, writeIn, type Answer, type Part } from "../ai/sentence";
+import { useGemma, warmGemma } from "../ai/useGemma";
+import { useVoice } from "../ai/useVoice";
 import * as copy from "../copy";
 import { corrected } from "../engine/planner";
-import { addDays, atMinutes, fmtDayDate, fmtDur, fmtSpan, fmtTime, startOfDay, WD, weekday } from "../engine/time";
-import type { Priority, Task } from "../engine/types";
-import { Halo } from "../mascot/Halo";
-import type { AddResult, TaskEdit } from "../state/service";
+import { atMinutes, fmtDate, fmtDay, fmtDayDate, fmtDur, fmtSpan, fmtTime, isClock12, relDay, startOfDay, WD, whole } from "../engine/time";
+import type { Task } from "../engine/types";
+import type { HaloState } from "../mascot/types";
 import { appNow } from "../state/clock";
+import { openWindow, type AddResult, type TaskEdit } from "../state/service";
 import { usePlan } from "../state/store";
-import { useVoice } from "../ai/useVoice";
+import { Answers, type Choice } from "./add/Answers";
+import { Boxes, type Box } from "./add/Boxes";
+import { GreyWords, PAD, useGreyTip, useSwipeToTake } from "./add/GreyWords";
+import { ASKS, HaloAsks } from "./add/HaloAsks";
+import { barHeight } from "./barSize";
 import { LessonBar, sayVoiceProblem } from "./BottomBar";
-import { VoiceWave } from "./VoiceWave";
-import { Chip, HaloLine, Pill } from "./kit";
-import { Segmented } from "./Segmented";
-import { SessionCount } from "./SessionCount";
+import { Button } from "./Button";
+import { CommandCard } from "./CommandCard";
 import { feel } from "./feel";
-import { TimeField } from "./TimeScrubber";
+import { FitCard } from "./FitCard";
+import { SheetHeader } from "./Header";
+import { KeyboardScroll } from "./KeyboardScroll";
+import { sheetTop, useNearMiddle } from "./reach";
+import { SessionCount } from "./SessionCount";
+import { BALANCED, inTwo } from "./TallTitle";
 import { useTheme } from "./ThemeProvider";
-import { radius, space, TOUCH } from "./theme";
+import { useAfterTyping } from "./TimeInput";
+import { TimeField } from "./TimeScrubber";
+import { endAt, startAt } from "./timeText";
+import { VoiceWave } from "./VoiceWave";
+import { radius, space, TOUCH, type } from "./theme";
 
-const EXAMPLE = "Client proposal by Friday, about 5 hours";
-const EFFORTS = [30, 60, 120, 180, 240, 360, 480];
+/** The end of a day: a task due "by Friday" has all of Friday. */
+const DAY_END = 1439;
+
+/** Text that is laid out but not seen. Not "transparent": Android reads that as no colour at all and paints it black. */
+const UNSEEN = "#00000001";
 
 /** The sentence with the words HALO understood highlighted (nested text inside the field). */
 function Marked({ text, hl, color, mark }: { text: string; hl: [number, number][]; color: string; mark: { bg: string; fg: string } }) {
@@ -47,28 +64,53 @@ function Marked({ text, hl, color, mark }: { text: string; hl: [number, number][
   return <>{out}</>;
 }
 
+/** What was set by hand stays while they type on, until the words for that part change. */
+function keepEdit(e: TaskEdit, was: Parsed | null, is: Parsed): TaskEdit {
+  const length = (p: Parsed | null) => (p?.effortState === "solid" ? p.estimate : undefined);
+  return {
+    ...e,
+    ...(was?.deadline !== is.deadline && { deadline: undefined, open: undefined }),
+    ...(length(was) !== length(is) && { estimate: undefined, sessions: undefined }),
+    ...(!!was?.urgent !== is.urgent && { urgent: undefined }),
+  };
+}
+
+/** A fixed time's days, short enough for a box: "Every day", "Mon – Fri", "Tue, Thu", "Mo, We, Fr". */
+function dayNames(days: number[]): string {
+  const week = [...days].sort((a, b) => (a + 6) % 7 - (b + 6) % 7);
+  return days.length === 7 ? copy.addAsk.everyDay : week.join() === "1,2,3,4,5" ? `${WD[1]} – ${WD[5]}` : week.map((d) => (days.length > 2 ? WD[d].slice(0, 2) : WD[d])).join(", ");
+}
+/** Its hours, short enough too: "18:00 – 19:00", or "6:30–8 PM" and "9 AM–1 PM" on a 12-hour clock. */
+function shortSpan(start: number, end: number): string {
+  const all = fmtSpan(start, end);
+  return isClock12() ? all.replace(/:00/g, "").replace(" – ", "–") : all;
+}
+
 /**
- * Add a task: type (or say) a sentence, check what HALO understood, adjust it, then "Plan it".
+ * Add a task: one sentence, typed or spoken. HALO stands on the field and asks for one thing at a time, with a way to go
+ * on in grey behind the words; the three boxes fill in, and every answer can be tapped: it is written into the sentence.
+ * All of it waits near the middle of the screen with his question big above it, and moves up when the keyboard opens.
  * Used by the Add sheet and by the first run. onDone gets the new task's id (null for a fixed time).
  */
-export function AddForm({ header, prefill, voice, firstRun, onDone }: { header: ReactNode; /** First run: the + below replaces the mic in the field. */ firstRun?: boolean; prefill?: string; voice?: boolean; onDone: (taskId: string | null) => void }) {
+export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a page of its own, and the + below replaces the mic in the field. */ firstRun?: boolean; prefill?: string; voice?: boolean; onDone: (taskId: string | null) => void }) {
   const { c } = useTheme();
   const plan = usePlan((st) => st.plan);
-  const noFace = usePlan((st) => st.voice === "off");
-  const taskCount = usePlan((st) => st.tasks.length);
   const [now] = useState(() => appNow());
   const [text, setText] = useState(prefill ?? "");
+  const [calm, setCalm] = useState(true);   // false while a word is being typed
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(pause.current), []);
   const [focused, setFocused] = useState(!firstRun);
   const [edit, setEdit] = useState<TaskEdit>({});
-  const [editor, setEditor] = useState<"due" | "effort" | "time" | null>(null);
-  const [dueOpen, setDueOpen] = useState(false);
+  const [notSure, setNotSure] = useState(false);   // his guess of the length is fine
   const [times, setTimes] = useState<{ start: number; end: number } | null>(null);
-  const [timeOpen, setTimeOpen] = useState<"start" | "end">("start");
+  const [timeOpen, setTimeOpen] = useState<"start" | "end" | null>(null);   // whose ruler is open; the boxes are for typing
+  const [dueOpen, setDueOpen] = useState(false);
+  const [open, setOpen] = useState<"due" | "length" | null>(null);   // a box they tapped, to answer it or change it
   const [stepOpen, setStepOpen] = useState(false);
-  const [stepFocus, setStepFocus] = useState(false);   // true only right after the user asks to write their own step
-  const [done, setDone] = useState<AddResult | null>(null);   // what "Plan it" did, told when the form closes
-  const [offer, setOffer] = useState<{ id: string; moves: number } | null>(null);
-  const [shortfall, setShortfall] = useState<{ fits: number; needed: number; id: string | null } | null>(null);
+  const [nudge, setNudge] = useState<{ part: Part; n: number } | null>(null);
+  /** After "Plan it", when it doesn't all fit: what it did (told when the form closes), with the ways to fit it in. */
+  const [after, setAfter] = useState<{ r: AddResult; id: string } | null>(null);
 
   // a sentence that changes the plan ("can't work Sunday", "move the report to Monday") instead of adding a task
   const tasks = usePlan((st) => st.tasks);
@@ -83,299 +125,283 @@ export function AddForm({ header, prefill, voice, firstRun, onDone }: { header: 
   const learned = pg && pg.kind === "task" && rules?.effortState !== "solid" ? recall(learnedBook, pg.title) : null;
   const p = pg && learned ? { ...pg, estimate: learned.minutes, effortState: "solid" as const } : pg;
   const ai = learned ? aiAll.filter((f) => f !== "effort") : aiAll;
-  const isTask = p?.kind === "task";
-  const deadline = edit.deadline ?? p?.deadline;
-  const dueState = edit.deadline != null ? "solid" : p?.deadlineState ?? "missing";
-  const estimate = edit.estimate ?? p?.estimate;
-  const effortState = edit.estimate != null ? "solid" : p?.effortState ?? "assumed";
-  const priority: Priority = edit.priority ?? p?.priority ?? "normal";
-  const total = estimate != null ? corrected({ estimate, effortSource: "words" } as Task) : 0;
-  const canPlan = !!p && (p.kind === "commitment" ? !!(p.commitment?.days.length || p.commitment?.date) : deadline != null && dueState !== "check");
-  const dayChoices = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(startOfDay(now), i)), [now]);
-  const dueMin = deadline != null ? Math.round((deadline - startOfDay(deadline)) / 60_000) : 1439;
-  const fixed = times ?? { start: p?.commitment?.start ?? 540, end: p?.commitment?.end ?? 600 };
-  const changeText = (t: string) => {
-    setText(t);
-    // a new sentence resets the chips, but the first step is the user's own words: keep it unless the box is cleared
-    if (t.trim()) setEdit((e) => (e.firstStep != null ? { firstStep: e.firstStep } : {})); else { setEdit({}); setStepOpen(false); }
-    setEditor(null); setTimes(null); setDueOpen(false); setShortfall(null); setOffer(null); setDone(null); };
-  const close = (id: string | null, r: AddResult | null) => { onDone(id); if (r) usePlan.getState().tellAdded(r, id, p?.title ?? "task"); };
-  const show = (r: AddResult, id: string | null) => {
-    setOffer(null);
-    if (r.unplaced > 0 && r.needed) { setDone(r); setShortfall({ fits: r.needed - r.unplaced, needed: r.needed, id }); }
-    else close(id, r);
-  };
-  const onMove = () => { const r = offer && usePlan.getState().makeRoom(offer.id); if (offer && r) show(r, offer.id); else onKeep(); };
-  const onKeep = () => { if (offer && done) show({ ...done, offer: undefined }, offer.id); };
 
-  const onPlan = () => {
-    if (!p || !canPlan) return;
+  const fixed = p?.commitment;
+  const isTask = !!p && !fixed;
+  const deadline = edit.deadline ?? p?.deadline;
+  const dated = edit.deadline != null || p?.deadlineState === "solid";
+  const unsureDate = isTask && !dated && deadline != null;   // "next week", or a day that has passed: he asks
+  const estimate = edit.estimate ?? p?.estimate;
+  const guessed = edit.estimate == null && p?.effortState === "assumed";
+  const urgent = edit.urgent ?? !!p?.urgent;
+  const total = estimate != null ? corrected({ estimate, effortSource: "words" } as Task) : 0;
+  const span = times ?? { start: fixed?.start ?? 540, end: fixed?.end ?? 600 };
+  const timeGuessed = !!fixed?.timeAssumed && !times;
+  const known = { due: !!fixed || dated, length: fixed ? !timeGuessed : !guessed || notSure };
+  const missing = nextPart(p, known);
+  const canPlan = missing === null || missing === "length";   // his guess of the length is good enough
+  // he waits for a pause before he goes on to the next question
+  const next: Part | null = !calm && missing === "due" ? "what" : missing;
+  const asked = open ?? next;
+
+  const voiceIn = useVoice(sayVoiceProblem);
+  // ---- the grey words behind the sentence: what he asks for, to tap or to type. They wait for the same pause, and stay
+  // while the same letters are typed.
+  const [going, setGoing] = useState<string | null>(null);   // the sentence with the grey words, once letters follow them
+  const [room, setRoom] = useState(0);
+  const tip = useGreyTip();
+  const grey = voiceIn.listening || command ? null : ahead(going, text) ?? (calm && !(open && known[open]) ? nextWords(text, rules && { ...rules, estimate }, asked, now) : null);
+
+  /** The sentence changed: typed, spoken, or an answer written into it. */
+  const change = (t: string, typing = false) => {
+    const is = t.trim() ? parseTask(t, now) : null;
+    setGoing(typing && grey && t.length > text.length && ahead(text + grey, t) ? text + grey : null);
+    setText(t);
+    setEdit((e) => (is ? keepEdit(e, rules, is) : {}));
+    if (!is) { setNotSure(false); setStepOpen(false); }
+    if (!is?.commitment) setTimes(null);
+    setOpen(null); setDueOpen(false);
+    clearTimeout(pause.current);
+    setCalm(!typing);
+    if (typing) pause.current = setTimeout(() => setCalm(true), 420);
+    return is;
+  };
+  const said = rules?.said ?? {};
+  const pickDay = (a: Answer) => {
+    feel("light");
+    const is = change(writeIn(text, said, "day", a.words));
+    // the words may say something else ("today at 5pm", and it is six): the tap is what counts
+    const read = is?.deadlineState === "solid" && startOfDay(is.deadline!) === a.value;
+    setEdit((e) => ({ ...e, open: undefined, deadline: read ? undefined : atMinutes(a.value, DAY_END) }));
+  };
+  const pickLength = (a: Answer) => {
+    feel("light");
+    change(writeIn(text, said, "length", a.words));
+    setNotSure(false);
+    setEdit((e) => ({ ...e, estimate: a.value, sessions: undefined }));
+  };
+  const noDeadline = () => {
+    feel("light");
+    change(without(text, said, "day", "time"));
+    setEdit((e) => ({ ...e, deadline: openWindow(now), open: true }));
+  };
+  const takeGrey = () => { if (grey == null) return; feel("light"); tip.done(); change(`${text}${grey} `); };
+  const swipe = useSwipeToTake(grey != null, takeGrey);
+  const goWithGuess = () => {
+    feel("light");
+    change(without(text, said, "length"));
+    setEdit((e) => ({ ...e, estimate: undefined, sessions: undefined }));
+    setNotSure(true);
+  };
+
+  const close = (id: string | null, r: AddResult) => { onDone(id); usePlan.getState().tellAdded(r, id, p?.title ?? "task"); };
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const { height } = useWindowDimensions(), insets = useSafeAreaInsets();
+  const place = useNearMiddle({
+    top: firstRun ? insets.top : sheetTop(height, insets.top), lead: ASKS, pad: space[8], typing: !firstRun,
+    first: firstRun ? { view: height - insets.top - barHeight(insets.bottom), y: space[6], h: 320 } : { view: height - sheetTop(height, insets.top), y: 80, h: 320 },
+  });
+  // the keyboard was put away: leave the field too, or the next tap on the + would not bring it back
+  useEffect(() => { if (Platform.OS !== "web" && !place.typing) input.current?.blur(); }, [place.typing]);
+  const onPlan = useAfterTyping(() => {
+    if (!p || !canPlan) {   // too early: point at what is missing
+      feel("light");
+      const part = missing ?? "what";
+      setOpen(null);
+      setNudge((n) => ({ part, n: (n?.n ?? 0) + 1 }));
+      if (part === "what") input.current?.focus();
+      return;
+    }
     const r = plan(p.commitment && times ? { ...p, commitment: { ...p.commitment, ...times, timeAssumed: false } } : p, text, { ...edit, deadline });
     if (!r) return;
+    if (r.kind !== "task" || !r.taskId) { close(r.taskId, r); return; }
     // Gemma hasn't answered yet: don't wait, it tidies the title afterwards
-    if (gemmaOn && !answered && r.kind === "task" && r.taskId && rules && worthAsking(rules, text)) usePlan.getState().tidyLater(r.taskId, text);
-    if (r.offer && r.taskId) { setDone(r); setOffer({ id: r.taskId, moves: r.offer.length }); }
-    else if (r.kind === "task") show(r, r.taskId);
-    else close(r.taskId, r);
-  };
+    if (gemmaOn && !answered && rules && worthAsking(rules, text)) usePlan.getState().tidyLater(r.taskId, text);
+    if (r.unplaced > 0 && r.needed) setAfter({ r, id: r.taskId }); else close(r.taskId, r);
+  });
 
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
-  // the answer to Plan it (make room, or the options card) shows below the form: bring it into view
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const toAnswer = () => scroll.current?.scrollToEnd({ animated: true });
-  const voiceIn = useVoice(sayVoiceProblem);
-  // what is heard goes straight into the field, so the chips update as you speak
-  useEffect(() => { if (voiceIn.text) changeText(voiceIn.text); }, [voiceIn.text]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // what is heard goes straight into the field, so the boxes fill in as you speak
+  useEffect(() => { if (voiceIn.text) change(voiceIn.text, true); }, [voiceIn.text]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (voice) void voiceIn.start(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const native = Platform.OS !== "web";
 
+  const tipping = tip.on && !!grey && asked === "due";
+  useEffect(() => { if (tipping) tip.seen(); }, [tipping]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- HALO's line: what he asks now, or what he says back
+  const [line, mood] = ((): [string, HaloState] => {
+    if (voiceIn.listening) return voiceIn.starting ? [copy.voice.inFieldWait, "quiet"] : [copy.voice.inField, "listening"];
+    if (command) return [copy.addAsk.command, "explaining"];
+    if (!p || asked === "what") return [p?.unnamed ? copy.addAsk.name : copy.addAsk.what, "hello"];
+    if (asked === "due") {
+      if (unsureDate) return [p.past ? copy.chips.past : copy.add.checkDate(whole(fmtDayDate(deadline))), "puzzled"];
+      const event = eventIn(p.title), ask = event ? copy.addAsk.dueEvent(event) : copy.addAsk.due;
+      return [tipping ? `${ask} ${copy.addAsk.tapGrey}` : ask, "explaining"];
+    }
+    if (asked === "length") return [!fixed ? copy.addAsk.length(practiceIn(p.title), (estimate ?? 0) >= 120) : timeGuessed ? copy.addAsk.fixedTime(whole(fmtSpan(span.start, span.end))) : copy.addAsk.fixedWhen, "explaining"];
+    if (fixed) return [copy.addAsk.fixed, "happy"];
+    return [urgent ? copy.addAsk.urgent : guessed ? copy.addAsk.guess(whole(fmtDur(estimate ?? 0))) : copy.addAsk.ready, "happy"];
+  })();
+
+  const [ask, more] = inTwo(line), under = firstRun ? 0 : space[6] + TOUCH - space[4];   // under the X of the sheet
+
+  // ---- the three boxes
+  const names = fixed ? copy.addAsk.fixedBox : copy.addAsk.box;
+  const what: Box = { part: "what", name: names.what, state: next === "what" ? "ask" : "empty", ...(p && !p.unnamed && { value: p.title, state: "ok", by: thinking ? "reading" : ai.includes("title") ? "ai" : "you" }) };
+  const due: Box = { part: "due", name: names.due, state: next === "due" || unsureDate ? "ask" : "empty" };
+  const length: Box = { part: "length", name: names.length, state: next === "length" ? "ask" : "empty" };
+  if (fixed) {
+    const day = fixed.date ? new Date(fixed.date + "T12:00").getTime() : null, near = day != null && relDay(day, now);
+    Object.assign(due, { state: "ok", ...(day == null ? { value: dayNames(fixed.days), note: fixed.days.length < 7 ? copy.addAsk.weekly : undefined } : { value: near === fmtDayDate(day) ? fmtDay(day) : near, note: fmtDate(day) }) });
+    Object.assign(length, { value: shortSpan(span.start, span.end), ...(!timeGuessed ? { state: "ok" } : next !== "length" && { state: "guess", note: copy.addAsk.myGuess }) });
+  } else if (p) {
+    if (deadline != null) {
+      const time = fmtTime(deadline).replace(isClock12() ? ":00" : "", "");
+      Object.assign(due, { value: edit.open ? copy.taskPage.noDeadline : relDay(deadline, now), note: dueMinutes(deadline) < DAY_END && !edit.open ? copy.addAsk.by(time) : undefined, ...(dated && { state: "ok" }) });
+    }
+    const time = fmtDur(estimate ?? 0);
+    if (!guessed) Object.assign(length, { state: "ok", value: time, by: ai.includes("effort") ? "ai" : "you", note: learned && edit.estimate == null ? copy.addAsk.learned : undefined });
+    else if (!p.unnamed && next === "length") length.note = copy.addAsk.iGuess(time);
+    else if (!p.unnamed && next !== "what") Object.assign(length, { state: "guess", value: `~${time}`, note: copy.addAsk.myGuess });
+  }
+  const onBox = (part: Part) => {
+    feel("light");
+    // a name is typed, and so are the days of a fixed time
+    if (part === "what" || (fixed && part === "due")) { setOpen(null); input.current?.focus(); } else setOpen(open === part ? null : part);
+  };
+
+  // ---- quick answers to his question; when nothing is missing, two extras
+  const choices: Choice[] = fixed ? (timeGuessed && open !== "length" ? [{ label: copy.addAsk.changeTime, onPress: () => setOpen("length") }] : [])
+    : asked === "due" ? [
+      ...(unsureDate ? [{ label: copy.add.yesDate(fmtDayDate(deadline)), onPress: () => { feel("light"); setOpen(null); setEdit((e) => ({ ...e, deadline })); } }] : []),
+      ...dayAnswers(now).map((a) => ({ label: a.label, pressed: dated && !edit.open && deadline != null && startOfDay(deadline) === a.value, onPress: () => pickDay(a) })),
+      { label: copy.taskPage.noDeadline, pressed: !!edit.open, onPress: noDeadline },
+    ] : asked === "length" ? [
+      ...LENGTH_ANSWERS.map((a) => ({ label: a.label, pressed: !!p && !guessed && estimate === a.value, onPress: () => pickLength(a) })),
+      { label: copy.addAsk.notSure, pressed: notSure && guessed, onPress: goWithGuess },
+    ] : next === null ? [
+      { label: copy.add.urgent, pressed: urgent, onPress: () => { feel("light"); setEdit((e) => ({ ...e, urgent: !urgent })); } },
+      { label: copy.addAsk.firstStep, pressed: stepOpen, onPress: () => { feel("light"); setStepOpen(!stepOpen); if (stepOpen) setEdit((e) => ({ ...e, firstStep: undefined })); } },
+    ] : [];
+
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: firstRun ? c.bg : c.surface }}>
-      <ScrollView ref={scroll} contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled">
-        <View style={s.head}>{header}</View>
-
-        <View style={[s.field, { backgroundColor: c.surface, borderColor: voiceIn.listening ? c.accentStrong : focused ? c.primary : c.lineStrong, borderWidth: focused || voiceIn.listening ? 2 : 1.5 }]}>
-          <TextInput
-            ref={input} autoFocus={!firstRun} multiline
-            value={native ? undefined : text}
-            onChangeText={changeText}
-            onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-            placeholder={copy.add.placeholder}
-            placeholderTextColor={c.ink3}
-            accessibilityLabel="What do you need to get done?"
-            selectionColor={c.primary}
-            style={[s.input, { color: c.ink }, Platform.OS === "web" && ({ outlineStyle: "none" } as object)]}
-          >
-            {native ? <Marked text={text} hl={p?.highlights ?? []} color={c.ink} mark={{ bg: c.primarySoft, fg: c.onPrimarySoft }} /> : undefined}
-          </TextInput>
-          {!firstRun && <Pressable accessibilityRole="button" accessibilityLabel={voiceIn.listening ? copy.voice.stop : copy.add.sayTask} hitSlop={4}
-            onPress={() => { feel("light"); if (voiceIn.listening) void voiceIn.finish(); else void voiceIn.start(); }}
-            style={[s.mic, { backgroundColor: voiceIn.listening ? c.accentStrong : c.primarySoft }]}>
-            {voiceIn.listening ? <VoiceWave levels={voiceIn.levels} color="#FFFFFF" width={22} height={18} bar={2.5} gap={2} /> : <Mic size={20} color={c.onPrimarySoft} strokeWidth={2} />}
-          </Pressable>}
-        </View>
-        {voiceIn.listening && <View style={s.hint}><Halo state="listening" size={22} /><Text style={[s.hintTxt, { color: c.ink2 }]}>{copy.voice.inField}</Text></View>}
-
-        {taskCount < 3 && !p && !voiceIn.listening && (
-          <View style={s.hint}>{!noFace && <Halo state="explaining" size={22} />}<Text style={[s.hintTxt, { color: c.ink2 }]}>{copy.add.tip}</Text></View>
+      <KeyboardScroll contentContainerStyle={s.wrap} onLayout={place.onView} settle={300}>
+        {!firstRun && <View style={s.head}><SheetHeader title={copy.add.title} titleStyle={after ? undefined : place.beside} onClose={() => onDone(null)} /></View>}
+        {/* his question, big in the room above the controls while there is some; read out once, by the row he stands in */}
+        {!after && (
+          <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.big, { top: under, height: place.room - ABOVE - under }, place.title]}>
+            <Animated.View key={line} entering={FadeIn.duration(200)} style={s.said}>
+              <Text textBreakStrategy="balanced" maxFontSizeMultiplier={1.4} style={[s.ask, BALANCED, { color: c.ink }]}>{ask}</Text>
+              {more && <Text textBreakStrategy="balanced" style={[s.more, BALANCED, { color: c.ink2 }]}>{more}</Text>}
+            </Animated.View>
+          </Animated.View>
         )}
 
-        {!text && (
-          <Pressable accessibilityRole="button" onPress={() => changeText(EXAMPLE)} style={[s.try, { borderColor: c.lineStrong }]}>
-            <Text style={[s.tryCap, { color: c.ink3 }]}>{copy.add.tryOne}</Text>
-            <Text style={[s.tryTxt, { color: c.ink }]}>{EXAMPLE}</Text>
-          </Pressable>
-        )}
-
-        {command && <CommandCard key={text} cmd={command} onDone={() => onDone(null)} />}
-
-        {p && (
-          <>
-            <View style={s.capRow}>
-              {thinking && <SignalLoader size={18} color={c.primary} />}
-              <Text style={[s.caption, s.capTxt, { color: thinking ? c.primaryPress : c.ink3 }, thinking && s.capOn]}>{thinking ? copy.add.thinking : copy.add.understood}</Text>
-            </View>
-            <View style={s.chips}>
-              {isTask ? (
-                <>
-                  <Chip label={p.title} grow note={ai.includes("title") ? copy.chips.ai : undefined} />
-                  {dueState !== "missing" && deadline != null && (
-                    <Chip icon={CalendarDays} state={dueState} open={editor === "due"} onPress={() => setEditor(editor === "due" ? null : "due")}
-                      label={`${fmtDayDate(deadline)}, ${fmtTime(deadline)}`} note={dueState === "check" ? copy.chips.check : undefined} />
-                  )}
-                  <Chip icon={Clock} state={effortState} open={editor === "effort"} onPress={() => setEditor(editor === "effort" ? null : "effort")}
-                    label={`${effortState === "assumed" ? "~" : ""}${fmtDur(estimate ?? 0)}`} note={effortState === "assumed" ? copy.chips.guess : learned && edit.estimate == null ? copy.chips.learned : ai.includes("effort") ? copy.chips.ai : undefined} />
-                  {p.urgent && <Chip icon={Flag} label="Urgent" />}
-                </>
-              ) : p.commitment && (
-                <>
-                  <Chip icon={Lock} label={p.title} grow />
-                  {p.commitment.date
-                    ? <Chip icon={CalendarDays} label={`${fmtDayDate(new Date(p.commitment.date + "T12:00").getTime())}, once`} />
-                    : <Chip icon={Repeat} label={`Every ${p.commitment.days.length === 7 ? "day" : p.commitment.days.map((d) => WD[d]).join(", ")}`} />}
-                  <Chip icon={Clock} state={p.commitment.timeAssumed && !times ? "assumed" : "solid"} open={editor === "time"} onPress={() => setEditor(editor === "time" ? null : "time")} label={fmtSpan(fixed.start, fixed.end)}
-                    note={p.commitment.timeAssumed && !times ? copy.chips.guess : undefined} />
-                </>
+        {/* it is in the plan now: only the answer to "Plan it" is left */}
+        {after ? (
+          <FitCard taskId={after.id} onChosen={(opt, now) => {
+            // "Plan what fits": the usual message with Undo; any other option says what it did itself
+            if (opt.acceptRisk) close(after.id, { ...after.r, unplaced: opt.left ?? after.r.unplaced }); else onDone(after.id);
+            if (now) setTimeout(() => router.push("/focus"), 350);
+          }} />
+        ) : (
+          <Animated.View style={place.controls} onLayout={place.onBlock}>
+            <HaloAsks text={line} mood={thinking && !voiceIn.listening ? "thinking" : mood} middle={place.mid} beside={place.beside} />
+            <GestureDetector gesture={swipe.gesture}>
+            <View collapsable={false} style={[s.field, { backgroundColor: c.surface, borderColor: voiceIn.listening ? c.accentStrong : focused ? c.primary : c.lineStrong }]}>
+              <TextInput
+                ref={input} testID="add-field" autoFocus={!firstRun} multiline submitBehavior="submit" returnKeyType="done" onSubmitEditing={onPlan}
+                value={native ? undefined : text} textBreakStrategy="simple"
+                onChangeText={(t) => change(t, true)}
+                onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+                placeholder={firstRun ? copy.addAsk.typeHere : copy.addAsk.typeOrSay} placeholderTextColor={c.ink3}
+                accessibilityLabel={copy.addAsk.what}
+                selectionColor={c.primary}
+                style={[s.input, { color: c.ink }, grey != null && room > 74 && { minHeight: room }, Platform.OS === "web" && ({ outlineStyle: "none" } as object)]}
+              >
+                {native ? <Marked text={text} hl={p?.highlights ?? []} color={c.ink} mark={{ bg: c.primarySoft, fg: c.onPrimarySoft }} /> : undefined}
+              </TextInput>
+              {grey != null && (
+                <GreyWords key={(text + grey).toLowerCase()} words={grey} style={s.input} pull={swipe.pull} onTake={takeGrey} onHeight={setRoom}
+                  typed={<Marked text={text} hl={native ? p?.highlights ?? [] : []} color={UNSEEN} mark={{ bg: "transparent", fg: UNSEEN }} />} />
               )}
+              {!firstRun && <Pressable accessibilityRole="button" accessibilityLabel={voiceIn.listening ? copy.voice.stop : copy.add.sayTask} hitSlop={4}
+                onPress={() => { feel("light"); if (voiceIn.listening) void voiceIn.finish(); else void voiceIn.start(); }}
+                style={[s.mic, { backgroundColor: voiceIn.listening ? c.accentStrong : c.primarySoft }]}>
+                {voiceIn.listening && !voiceIn.starting ? <VoiceWave levels={voiceIn.levels} color="#FFFFFF" width={22} height={18} bar={2.5} gap={2} /> : <Mic size={20} color={voiceIn.listening ? "#FFFFFF" : c.onPrimarySoft} strokeWidth={2} />}
+              </Pressable>}
             </View>
+            </GestureDetector>
 
-            {isTask && dueState === "missing" && (
-              <View style={[s.box, { backgroundColor: c.surfaceSunk }]}>
-                <HaloLine>{copy.add.whenDue}</HaloLine>
-                <View style={s.pills}>
-                  <Pill onPress={() => setEdit({ ...edit, deadline: atMinutes(now, 1439) })}>Today</Pill>
-                  <Pill onPress={() => setEdit({ ...edit, deadline: atMinutes(addDays(now, 1), 1439) })}>Tomorrow</Pill>
-                  <Pill onPress={() => setEdit({ ...edit, deadline: atMinutes(addDays(now, (7 - weekday(now)) % 7), 1439) })}>This week</Pill>
-                  <Pill onPress={() => setEditor("due")}>Pick date</Pill>
-                  <Pill onPress={() => setEdit({ ...edit, deadline: atMinutes(addDays(now, 14), 1439) })}>No deadline</Pill>
-                </View>
-              </View>
-            )}
-            {isTask && dueState === "check" && editor !== "due" && deadline != null && (
-              <View style={[s.box, { backgroundColor: c.accentSoft }]}>
-                <HaloLine>{p.past ? copy.chips.past : `Please check the date. Did you mean ${fmtDayDate(deadline)}?`}</HaloLine>
-                <View style={s.pills}>
-                  <Pill onPress={() => setEdit({ ...edit, deadline })}>Yes, {fmtDayDate(deadline)}</Pill>
-                  <Pill onPress={() => setEditor("due")}>Pick a date</Pill>
-                </View>
-              </View>
-            )}
-            {editor === "due" && (
-              <View style={[s.box, { backgroundColor: c.surfaceSunk }]}>
-                <Text style={[s.boxTitle, { color: c.ink2 }]}>Due date</Text>
-                <View style={s.pills}>
-                  {dayChoices.map((d, i) => (
-                    <Pill key={d} pressed={deadline != null && startOfDay(deadline) === d} onPress={() => { feel("light"); setEdit({ ...edit, deadline: atMinutes(d, dueMin) }); if (!dueOpen) setEditor(null); }}>
-                      {i === 0 ? "Today" : i === 1 ? "Tomorrow" : fmtDayDate(d)}
-                    </Pill>
-                  ))}
-                  <Pill onPress={() => { setEdit({ ...edit, deadline: atMinutes(addDays(now, 14), 1439) }); setEditor(null); }}>No deadline</Pill>
-                </View>
-                {deadline != null && <TimeField label={copy.add.dueTime} value={dueMin} open={dueOpen} onOpen={() => setDueOpen(!dueOpen)} ground={c.surface}
-                  settle={(v) => v || 1439} onChange={(v) => setEdit({ ...edit, deadline: atMinutes(startOfDay(deadline), v) })} />}
-              </View>
-            )}
-            {editor === "time" && p.commitment && (
-              <View style={[s.box, { backgroundColor: c.surfaceSunk }]}>
-                <TimeField label={copy.add.starts} value={fixed.start} open={timeOpen === "start"} onOpen={() => setTimeOpen("start")}
-                  settle={(v) => Math.min(v, 1425)} onChange={(v) => setTimes({ start: v, end: Math.min(1440, v + Math.max(15, fixed.end - fixed.start)) })} />
-                <TimeField label={copy.add.ends} value={fixed.end} open={timeOpen === "end"} onOpen={() => setTimeOpen("end")}
-                  settle={(v) => Math.max(v || 1440, fixed.start + 15)} onChange={(v) => setTimes({ ...fixed, end: v })} />
-              </View>
-            )}
-            {editor === "effort" && (
-              <View style={[s.box, { backgroundColor: c.surfaceSunk }]}>
-                <Text style={[s.boxTitle, { color: c.ink2 }]}>How long will it take?</Text>
-                <View style={s.pills}>
-                  {EFFORTS.map((m) => (
-                    <Pill key={m} pressed={estimate === m} onPress={() => { setEdit({ ...edit, estimate: m, sessions: undefined }); setEditor(null); }}>{m === 240 ? "Half a day" : fmtDur(m)}</Pill>
-                  ))}
-                </View>
-              </View>
-            )}
+            {command ? <CommandCard key={text} cmd={command} onDone={() => onDone(null)} /> : (
+              <>
+                <Boxes boxes={[what, due, length]} fixed={!!fixed} open={open} nudge={nudge} onPress={onBox} />
+                {!(open === "length" && fixed) && <Answers id={asked ?? "extras"} choices={choices} />}
 
-            {isTask && (
-              <View style={[s.tune, { borderTopColor: c.line }]}>
-                <View style={[s.tuneRow, { borderBottomColor: c.line }]}>
-                  <View style={s.tuneLabel}><Flag size={18} color={c.ink3} /><Text style={[s.tuneTxt, { color: c.ink }]}>Priority</Text></View>
-                  <View style={{ width: 216 }}>
-                    <Segmented label="Priority" value={priority} onChange={(v) => setEdit({ ...edit, priority: v })}
-                      options={[{ id: "low", label: "Low" }, { id: "normal", label: "Normal" }, { id: "high", label: "High" }]} />
+                {open === "due" && isTask && dated && deadline != null && !edit.open && (
+                  <View style={s.times}>
+                    <TimeField label={copy.add.dueTime} value={dueMinutes(deadline)} open={dueOpen} onOpen={() => setDueOpen(!dueOpen)}
+                      onChange={(v) => setEdit({ ...edit, deadline: atMinutes(startOfDay(deadline), v % 1440 || DAY_END) })} />
                   </View>
-                </View>
-                {estimate != null && (
+                )}
+                {open === "length" && fixed && (
+                  <View style={[s.times, { marginTop: space[3] }]}>
+                    <TimeField label={copy.add.starts} value={span.start} open={timeOpen === "start"} onOpen={() => setTimeOpen(timeOpen === "start" ? null : "start")}
+                      onChange={(v) => setTimes(startAt(span, v, true))} />
+                    <TimeField label={copy.add.ends} value={span.end} open={timeOpen === "end"} onOpen={() => setTimeOpen(timeOpen === "end" ? null : "end")}
+                      onChange={(v, how) => setTimes(endAt(span, v, how))} />
+                  </View>
+                )}
+                {/* how many sittings: part of "how long", so it lives here and not as a row of its own */}
+                {open === "length" && isTask && estimate != null && (
                   <SessionCount type={p.type} effort={total} asked={estimate} value={edit.sessions} onChange={(n) => setEdit({ ...edit, sessions: n })} />
                 )}
-              </View>
-            )}
+                {stepOpen && isTask && (
+                  <View style={s.step}>
+                    <TextInput autoFocus multiline submitBehavior="blurAndSubmit" returnKeyType="done"
+                      value={edit.firstStep ?? ""} onChangeText={(v) => setEdit({ ...edit, firstStep: v.replace(/\n/g, " ") })}
+                      placeholder={copy.add.stepExample} placeholderTextColor={c.ink3} accessibilityLabel={copy.taskPage.firstStepHead}
+                      style={[s.stepInput, { color: c.ink, borderColor: c.lineStrong }]} />
+                    <Pressable accessibilityRole="button" accessibilityLabel={copy.add.suggest} onPress={() => { feel("light"); setEdit({ ...edit, firstStep: suggestFirstStep(p.title, p.type) }); }} style={s.stepBtn}>
+                      <Sparkles size={18} color={c.primaryPress} />
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={copy.add.removeStep} onPress={() => { setStepOpen(false); setEdit({ ...edit, firstStep: undefined }); }} style={s.stepBtn}>
+                      <X size={18} color={c.ink2} />
+                    </Pressable>
+                  </View>
+                )}
 
-            {isTask && (stepOpen ? (
-              <View style={s.step}>
-                <TextInput autoFocus={stepFocus} onFocus={() => setStepFocus(false)} multiline submitBehavior="blurAndSubmit" returnKeyType="done"
-                  value={edit.firstStep ?? ""} onChangeText={(v) => setEdit({ ...edit, firstStep: v.replace(/\n/g, " ") })}
-                  placeholder="e.g. write the 3 main headings" placeholderTextColor={c.ink3} accessibilityLabel="First step"
-                  style={[s.stepInput, { color: c.ink, borderColor: c.lineStrong }]} />
-                <Pressable accessibilityRole="button" accessibilityLabel={copy.add.suggest} onPress={() => { feel("light"); setEdit({ ...edit, firstStep: suggestFirstStep(p.title, p.type) }); }} style={s.close}>
-                  <Sparkles size={18} color={c.primaryPress} />
-                </Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel="Remove first step" onPress={() => { setStepOpen(false); setEdit({ ...edit, firstStep: undefined }); }} style={s.close}>
-                  <X size={18} color={c.ink2} />
-                </Pressable>
-              </View>
-            ) : (estimate ?? 0) >= STEP_PROMPT_MIN ? (
-              // bigger tasks: a gentle question, with a ready-made answer to take or change (4.10)
-              <View style={[s.stepAsk, { backgroundColor: c.surfaceSunk }]}>
-                <View style={s.stepAskHead}><Halo state="explaining" size={30} /><Text style={[s.stepAskTxt, { color: c.ink }]}>{copy.add.stepAsk}</Text></View>
-                <Pressable accessibilityRole="button" accessibilityLabel={`${copy.add.useStep}: ${suggestFirstStep(p.title, p.type)}`}
-                  onPress={() => { feel("light"); setEdit({ ...edit, firstStep: suggestFirstStep(p.title, p.type) }); setStepOpen(true); }}
-                  style={({ pressed }) => [s.stepPick, { backgroundColor: pressed ? c.primarySoft : c.surface, borderColor: c.line }]}>
-                  <Sparkles size={15} color={c.primaryPress} /><Text style={[s.stepPickTxt, { color: c.ink }]}>{suggestFirstStep(p.title, p.type)}</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => { setStepFocus(true); setStepOpen(true); }} style={s.stepOwn}><Text style={[s.addStepTxt, { color: c.primaryPress }]}>{copy.add.ownStep}</Text></Pressable>
-              </View>
-            ) : (
-              <Pressable accessibilityRole="button" onPress={() => { setStepFocus(true); setStepOpen(true); }} style={[s.addStep, { borderTopColor: c.line }]}>
-                <Plus size={16} color={c.primaryPress} strokeWidth={2.4} />
-                <Text style={[s.addStepTxt, { color: c.primaryPress }]}>{copy.add.firstStep}</Text>
-              </Pressable>
-            ))}
-          </>
-        )}
-
-        {offer ? (
-          <View onLayout={toAnswer} style={[s.notice, { backgroundColor: c.accentSoft }]}>
-            <Text style={[s.noticeTxt, { color: c.onAccentSoft }]}>{copy.add.offer(offer.moves)}</Text>
-            <Pressable accessibilityRole="button" onPress={onMove} style={[s.cta, { backgroundColor: c.primary }]}><Text style={[s.ctaTxt, { color: c.onPrimary }]}>{copy.add.moveThem}</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={onKeep} style={[s.cta, { marginTop: 0 }]}><Text style={[s.ctaTxt, { color: c.onAccentSoft }]}>{copy.add.keepPlan}</Text></Pressable>
-          </View>
-        ) : shortfall ? (
-          <View onLayout={toAnswer} style={{ marginTop: space[4] }}>
-            {shortfall.id ? (
-              <FitCard taskId={shortfall.id} onChosen={(opt, now) => {
-                // "Plan what fits": the usual message with Undo; any other option says what it did itself
-                if (opt.acceptRisk) close(shortfall.id, done); else onDone(shortfall.id);
-                if (now) setTimeout(() => router.push("/focus"), 350);
-              }} />
-            ) : (
-              <View style={[s.notice, { backgroundColor: c.accentSoft }]}>
-                <Text style={[s.noticeTxt, { color: c.onAccentSoft }]}>{copy.add.partFits(fmtDur(shortfall.fits), fmtDur(shortfall.needed))}</Text>
-                <Pressable accessibilityRole="button" onPress={() => close(shortfall.id, done)} style={[s.cta, { backgroundColor: c.primary }]}>
-                  <Text style={[s.ctaTxt, { color: c.onPrimary }]}>{copy.add.ok}</Text>
-                </Pressable>
-              </View>
+                <Button size="lg" waiting={!canPlan} style={s.cta} onPress={onPlan}>{fixed ? copy.add.saveFixed : copy.add.planIt}</Button>
+              </>
             )}
-          </View>
-        ) : command ? null : (
-          <Pressable disabled={!canPlan} onPress={onPlan} accessibilityRole="button" accessibilityState={{ disabled: !canPlan }}
-            style={({ pressed }) => [s.cta, { backgroundColor: pressed ? c.primaryPress : c.primary, opacity: canPlan ? 1 : 0.42 }]}>
-            <Text style={[s.ctaTxt, { color: c.onPrimary }]}>{p?.kind === "commitment" ? copy.add.saveFixed : copy.add.planIt}</Text>
-          </Pressable>
+          </Animated.View>
         )}
-      </ScrollView>
-      {firstRun && <LessonBar onTap={() => input.current?.focus()} onSpoken={changeText} />}
+      </KeyboardScroll>
+      {firstRun && !after && <LessonBar onTap={() => input.current?.focus()} onSpoken={(t) => change(t)} />}
     </KeyboardAvoidingView>
   );
 }
 
+/** HALO's head stands out above his row. */
+const ABOVE = 14;
+
+const dueMinutes = (ms: number) => Math.round((ms - startOfDay(ms)) / 60_000);
+
 const s = StyleSheet.create({
-  // one 18 px line: the loader and the text share its centre
-  capRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 18, marginTop: 16, marginBottom: 8 },
-  capTxt: { flexShrink: 1, marginTop: 0, marginBottom: 0, lineHeight: 18, includeFontPadding: false, textAlignVertical: "center" },
-  capOn: { fontSize: 13, fontFamily: "PlusJakartaSans_700Bold" },
-  wrap: { paddingHorizontal: space.screen, paddingTop: space[6], paddingBottom: space[8] },
-  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: space[4] },
-  title: { fontSize: 22, lineHeight: 28, fontFamily: "PlusJakartaSans_800ExtraBold", letterSpacing: -0.3 },
-  close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -10 },
-  field: { borderRadius: radius.md, minHeight: 78, paddingRight: 56 },
-  input: { minHeight: 74, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, lineHeight: 24, fontFamily: "PlusJakartaSans_500Medium", textAlignVertical: "top" },
+  // as tall as the page, so the controls stay inside it when they wait lower down (a screen reader skips what sticks out)
+  wrap: { flexGrow: 1, paddingHorizontal: space.screen, paddingTop: space[6], paddingBottom: space[8] },
+  head: { marginBottom: space[2] },
+  big: { position: "absolute", left: space.screen, right: space.screen, justifyContent: "center" },
+  said: { alignItems: "center", gap: 6 },
+  ask: { textAlign: "center", ...type.display },
+  more: { textAlign: "center", ...type.body },
+  field: { borderRadius: radius.md, borderWidth: 2, minHeight: 78, paddingRight: PAD.mic },
+  input: { minHeight: 74, paddingHorizontal: PAD.x, paddingVertical: PAD.y, fontSize: 16, lineHeight: 24, fontFamily: "PlusJakartaSans_500Medium", textAlignVertical: "top" },
   mic: { position: "absolute", right: 8, top: 8, width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  hint: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 },
-  hintTxt: { flexShrink: 1, fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
-  try: { gap: 4, marginTop: 14, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed" },
-  tryCap: { fontSize: 12, fontFamily: "PlusJakartaSans_600SemiBold" },
-  tryTxt: { fontSize: 14.5, lineHeight: 20, fontFamily: "PlusJakartaSans_600SemiBold" },
-  caption: { marginTop: 16, marginBottom: 8, fontSize: 12, fontFamily: "PlusJakartaSans_600SemiBold" },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  box: { gap: 10, marginTop: 12, padding: 12, borderRadius: 16 },
-  boxTitle: { fontSize: 13.5, fontFamily: "PlusJakartaSans_700Bold" },
-  pills: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tune: { marginTop: 14, borderTopWidth: 1 },
-  tuneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, minHeight: 60, borderBottomWidth: 1 },
-  tuneLabel: { flexDirection: "row", alignItems: "center", gap: 8 },
-  tuneTxt: { fontSize: 15, fontFamily: "PlusJakartaSans_700Bold" },
-  step: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 },
+  times: { gap: space[2], marginTop: 4 },
+  step: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
   stepInput: { flex: 1, minHeight: TOUCH, paddingHorizontal: 14, paddingVertical: 11, textAlignVertical: "center", borderRadius: 14, borderWidth: 1.5, fontSize: 16, fontFamily: "PlusJakartaSans_500Medium" },
-  stepAsk: { gap: 10, marginTop: 14, padding: 14, borderRadius: 18 },
-  stepAskHead: { flexDirection: "row", alignItems: "center", gap: 10 },
-  stepAskTxt: { flex: 1, fontSize: 14.5, lineHeight: 20, fontFamily: "PlusJakartaSans_600SemiBold" },
-  stepPick: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1 },
-  stepPickTxt: { flex: 1, fontSize: 14, lineHeight: 19, fontFamily: "PlusJakartaSans_600SemiBold" },
-  stepOwn: { minHeight: 48, justifyContent: "center", alignSelf: "flex-start" },
-  addStep: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 52, marginTop: 8, borderTopWidth: 1 },
-  addStepTxt: { fontSize: 14.5, fontFamily: "PlusJakartaSans_700Bold" },
-  notice: { gap: space[2], marginTop: space[4], padding: space[4], borderRadius: radius.md },
-  noticeTxt: { fontSize: 15, lineHeight: 22, fontFamily: "PlusJakartaSans_500Medium" },
-  noticeSmall: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
-  cta: { minHeight: 54, marginTop: space[4], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
-  ctaTxt: { fontSize: 16, fontFamily: "PlusJakartaSans_800ExtraBold" },
+  stepBtn: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -10 },
+  cta: { marginTop: space[2] },
 });

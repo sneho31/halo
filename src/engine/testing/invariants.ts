@@ -21,7 +21,7 @@ export function problems(input: PlanInput, sessions: Session[]): string[] {
     if (s.end > t.deadline) bad.push("after deadline");
     if (s.start < input.now) bad.push("in the past");
     if (s.end - s.start < 15 * MIN) bad.push("shorter than 15 min");
-    for (const b of [...blocksOn(day, input.profile, input.commitments), ...blocksOn(addDays(day, 1), input.profile, input.commitments)])
+    for (const b of [-1, 0, 1].flatMap((k) => blocksOn(addDays(day, k), input.profile, input.commitments)))
       if (s.start < b.end && b.start < s.end) bad.push(`over ${b.title}`);
     load.set(dayKey(day), (load.get(dayKey(day)) ?? 0) + (s.end - s.start) / MIN);
   }

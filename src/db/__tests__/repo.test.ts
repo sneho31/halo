@@ -26,7 +26,7 @@ const now = new Date(2026, 10, 30, 19, 20).getTime(); // Mon 30 Nov 2026, 19:20
 const task = (o: Partial<Task> = {}): Task => ({
   id: newId(), title: "Client proposal", source: "Client proposal by Friday, about 5 hours",
   deadline: new Date(2026, 11, 4, 23, 59).getTime(), estimate: 300, effortSource: "words",
-  type: "focus", priority: "normal", createdAt: now, doneMin: 0, ...o,
+  type: "focus", createdAt: now, doneMin: 0, ...o,
 });
 
 describe("migrations", () => {
@@ -44,6 +44,18 @@ describe("migrations", () => {
     expect(getTask(db, "t1")?.title).toBe("Client proposal");
   });
 
+  test("a database from before margins could be trimmed keeps its tasks, with HALO's usual margin", () => {
+    const db = freshDb();
+    const t = task({ id: "t1", doneMin: 30, firstStep: "Write the headings" });
+    saveTask(db, t, now);
+    db.run(sql.raw("ALTER TABLE tasks DROP COLUMN margin_min"));   // back to schema 3
+    db.run(sql.raw("PRAGMA user_version = 3"));
+    expect(migrate(db)).toEqual({ from: 3, to: SCHEMA_VERSION });
+    expect(getTask(db, "t1")).toEqual(t);
+    saveTask(db, { ...t, margin: 0 }, now);
+    expect(getTask(db, "t1")?.margin).toBe(0);   // "no margin" is not the same as "the usual one"
+  });
+
   test("an app older than its database refuses to touch it", () => {
     const db = freshDb();
     db.run(sql.raw(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`));
@@ -56,14 +68,14 @@ describe("profile", () => {
     const s = getSettings(freshDb(), now);
     expect(s.profile).toEqual(DEFAULT_PROFILE);
     expect(s.profile.assumed.length).toBeGreaterThan(0);
-    expect(s).toMatchObject({ voice: "chatty", boldness: "balanced" });
+    expect(s).toMatchObject({ voice: "chatty" });
   });
 
   test("saved answers come back the same", () => {
     const db = freshDb();
     const profile = { ...DEFAULT_PROFILE, wake: 6 * 60, chronotype: "evening" as const, restDays: [5], assumed: ["dailyLimit"] };
-    saveSettings(db, { profile, voice: "quiet", boldness: "ask" }, now);
-    expect(getSettings(db, now)).toEqual({ profile, voice: "quiet", boldness: "ask" });
+    saveSettings(db, { profile, voice: "quiet" }, now);
+    expect(getSettings(db, now)).toEqual({ profile, voice: "quiet" });
   });
 });
 
@@ -84,7 +96,7 @@ describe("fixed commitments", () => {
 describe("tasks", () => {
   test("every field round-trips, including the optional ones", () => {
     const db = freshDb();
-    const t = task({ urgent: true, firstStep: "Write the headings", sessions: 3, doneMin: 45, priority: "high" });
+    const t = task({ urgent: true, firstStep: "Write the headings", sessions: 3, doneMin: 45, margin: 60 });
     saveTask(db, t, now);
     expect(getTask(db, t.id)).toEqual(t);
   });

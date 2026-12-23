@@ -19,7 +19,7 @@ describe("Today model", () => {
     const s3 = input.sessions.find((s) => s.id === "s3")!;
     expect(nextLabel(s3, at(19, 20))).toBe("Next · starts in 25 min");
     expect(nextLabel(s3, at(19, 45))).toBe("Now");
-    expect(nextLabel(s3, at(16, 0))).toBe("Next · Today, 19:45");   // more than 3 h away: show the time
+    expect(nextLabel(s3, at(16, 0))).toBe("Next · Today, 7:45\u00a0PM");   // more than 3 h away: show the time
   });
 
   test("status line counts what is left today, from now", () => {
@@ -50,8 +50,8 @@ describe("Today model", () => {
 
   test("gaps are labelled as breaks between sessions, free time otherwise", () => {
     const labels = buildDay(input, input.now).flatMap((p) => p.segs).filter((g) => g.kind === "gap" && g.label).map((g) => g.label);
-    // 8:15 → 9:00 between fixed times; 18:15 → 18:30; 20:30 → 21:00 (30 min still counts as a break)
-    expect(labels).toEqual(["45 m free", "15 m break", "30 m break"]);
+    // 8:15 → 9:00 between fixed times; 18:15 → 18:30 is too short for a label; 20:30 → 21:00 (30 min still counts as a break)
+    expect(labels).toEqual(["45 m free", "30 m break"]);
   });
 
   test("the now line: none inside a group (the group draws its own tick), before or after everything otherwise", () => {

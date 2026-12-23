@@ -1,5 +1,4 @@
 export type TaskType = "focus" | "routine" | "learning";
-export type Priority = "low" | "normal" | "high";
 export type Chronotype = "morning" | "intermediate" | "evening" | null;
 export type FieldSource = "words" | "guess" | "assumed" | "learned" | "check";
 
@@ -14,7 +13,14 @@ export interface Profile {
   reservePct: number;      // share of free time kept unplanned
   chronotype: Chronotype;
   assumed: string[];       // profile fields still on defaults
+  late?: LateNight;        // one night up later than usual (not saved with the profile: kept in app_meta "late")
 }
+
+/**
+ * One late night: on the waking day `day` (yyyy-mm-dd) bedtime moves to `until`, in minutes from that day's 0:00
+ * (1440 + 90 = 1:30 the next morning). The next day starts later by the same amount and is planned lighter.
+ */
+export interface LateNight { day: string; until: number }
 
 export interface Commitment {
   id: string;
@@ -23,6 +29,10 @@ export interface Commitment {
   date?: string;           // or one date (yyyy-mm-dd)
   start: number;           // minutes of day
   end: number;
+  /** set when the block comes from the user's calendar: the event's id (never saved in the commitments table) */
+  cal?: string;
+  /** a calendar event that lasts all day (shown above the timeline, not on it) */
+  allDay?: boolean;
 }
 
 export interface Task {
@@ -30,10 +40,11 @@ export interface Task {
   title: string;
   source: string;          // the user's sentence
   deadline: number;        // ms
+  /** "No deadline": the deadline above is only a planning window, kept two weeks ahead (rolled forward on each app start) */
+  open?: boolean;
   estimate: number;        // minutes, as the user (or AI) gave it
   effortSource: FieldSource;
   type: TaskType;
-  priority: Priority;
   urgent?: boolean;
   firstStep?: string;
   sessions?: number;        // user-chosen number of sessions; undefined = Auto
@@ -42,6 +53,8 @@ export interface Task {
   done?: boolean;
   /** learned correction for tasks like this one (effort calibration); replaces the default margin */
   factor?: number;
+  /** minutes of margin the user chose to keep (0 = none); not set = HALO's usual margin */
+  margin?: number;
 }
 
 export type SessionState = "planned" | "started" | "done" | "part" | "moved";
@@ -95,4 +108,8 @@ export interface FitOption {
   acceptRisk?: boolean;
   deadline?: number;       // "Move the deadline": the new deadline (ms)
   startNow?: boolean;      // "Do it now": start a session this minute (see startNowSession)
+  late?: LateNight;        // "Stay up tonight": a later bedtime for one night
+  margin?: number;         // "Trim the margin": the minutes of margin to keep (0 = leave it out)
+  room?: number;           // "Move 2 later-due sessions": how many sessions of other tasks move
+  left?: number;           // minutes that still won't fit after this one (it helps, but is not enough by itself)
 }

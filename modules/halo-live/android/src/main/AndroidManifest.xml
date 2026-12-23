@@ -1,9 +1,55 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <!-- lets the focus timer show as a pill in the status bar (Android 16 Live Updates); no prompt for the user -->
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <!-- the AI model's download (ModelDownload.kt): goes on with HALO closed and after a restart, and knows whether the
+       connection costs mobile data; no prompts for the user -->
+  <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
   <application>
     <!-- wakes HALO's pill about once a minute to raise the water, and at each break -->
     <receiver android:name="expo.modules.halolive.LiveTick" android:exported="false" />
+
+    <!-- the AI model's download, and Cancel on its notification -->
+    <service android:name="expo.modules.halolive.ModelJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+    <receiver android:name="expo.modules.halolive.ModelStop" android:exported="false" />
+
+    <!-- home-screen widgets: Now (the current task), Now and next (with what comes after) and Quick add (type or speak).
+         The widget panel shows one entry for each receiver, so every size has its own (size and picture: res/xml).
+         Never rename a receiver: widgets already on a home screen would vanish. -->
+    <receiver android:name="expo.modules.halolive.NowLowWidget" android:exported="true" android:label="@string/halo_now_name">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/halo_now_low_info" />
+    </receiver>
+    <receiver android:name="expo.modules.halolive.NowWidget" android:exported="true" android:label="@string/halo_now_name">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/halo_now_info" />
+    </receiver>
+    <receiver android:name="expo.modules.halolive.NextStripWidget" android:exported="true" android:label="@string/halo_up_next_name">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/halo_next_strip_info" />
+    </receiver>
+    <receiver android:name="expo.modules.halolive.UpNextWidget" android:exported="true" android:label="@string/halo_up_next_name">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/halo_up_next_info" />
+    </receiver>
+    <receiver android:name="expo.modules.halolive.NextTallWidget" android:exported="true" android:label="@string/halo_up_next_name">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/halo_next_tall_info" />
+    </receiver>
+    <receiver android:name="expo.modules.halolive.QuickAddSmallWidget" android:exported="true" android:label="@string/halo_quick_add_name">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/halo_quick_small_info" />
+    </receiver>
+    <receiver android:name="expo.modules.halolive.QuickAddWidget" android:exported="true" android:label="@string/halo_quick_add_name">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/halo_quick_add_info" />
+    </receiver>
+    <!-- the add sheet over the home screen, in its own task so HALO itself doesn't come forward -->
+    <activity android:name="expo.modules.halolive.QuickAddActivity" android:exported="false"
+      android:theme="@style/HaloQuickAdd" android:taskAffinity="com.sneho31.halo.quickadd"
+      android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode" />
   </application>
 </manifest>

@@ -123,7 +123,7 @@ export default function FocusMode() {
             <Pressable style={s.dial} onPress={() => { feel("light"); pauseFocus(); }} onLongPress={() => { feel("warn"); setPanel("reset"); }} delayLongPress={600} accessibilityRole="button" accessibilityHint={copy.focus.holdHint} accessibilityLabel={`${clock(st.left)} ${st.paused ? copy.focus.paused : until}`}>
               <Dial progress={st.progress} onBreak={onBreak} paused={st.paused} light={light} />
               <View style={s.dialIn} pointerEvents="none">
-                {onBreak && <Halo state="quiet" size={44} onHero={!light} />}
+                {onBreak && <Halo state="pause" size={44} onHero={!light} />}
                 <Text style={[s.time, { color: fg }]}>{clock(st.left)}</Text>
                 <Text style={[s.cap, { color: dim }]}>{st.paused ? copy.focus.paused : until}</Text>
               </View>
@@ -250,9 +250,9 @@ const s = StyleSheet.create({
   wrap: { flex: 1, alignItems: "center", paddingHorizontal: 20 },
   bar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", alignSelf: "stretch" },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  mode: { fontSize: 14, fontFamily: B },
+  mode: { fontSize: 13.5, fontFamily: B },
   task: { marginTop: 18, maxWidth: 300, alignItems: "center" },
-  taskTitle: { fontSize: 21, lineHeight: 26, fontFamily: XB, textAlign: "center", letterSpacing: -0.2 },
+  taskTitle: { fontSize: 24, lineHeight: 30, fontFamily: XB, textAlign: "center", letterSpacing: -0.2 },
   step: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 8 },
   stepTxt: { flexShrink: 1, fontSize: 13.5, lineHeight: 19, fontFamily: M },
   dial: { width: 264, height: 264, marginTop: 14 },
@@ -260,35 +260,35 @@ const s = StyleSheet.create({
   time: { fontSize: 60, lineHeight: 64, fontFamily: XB, letterSpacing: -2, fontVariant: ["tabular-nums"] },
   cap: { fontSize: 13.5, fontFamily: S },
   tip: { marginTop: 8, maxWidth: 270, textAlign: "center", fontSize: 15, lineHeight: 22, fontFamily: S },
-  tipQuiet: { fontSize: 13, fontFamily: M },
+  tipQuiet: { fontSize: 13.5, fontFamily: M },
   rhythmWrap: { alignSelf: "stretch", marginTop: "auto" },
   rhythm: { flexDirection: "row", gap: 3, height: 10 },
   seg: { flexBasis: 0, minWidth: 6, borderRadius: 5, overflow: "hidden" },
   rhythmCap: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
-  rcTxt: { fontSize: 12.5, fontFamily: S, fontVariant: ["tabular-nums"] },
+  rcTxt: { fontSize: 12, fontFamily: S, fontVariant: ["tabular-nums"] },
   ctl: { flexDirection: "row", alignItems: "center", alignSelf: "stretch", marginTop: 20, marginBottom: 20 },
   // the labels hang below, so the three circles share one centre line
   side: { flex: 1, height: 82, alignItems: "center", justifyContent: "center" },
   sideBtn: { width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center" },
-  sideTxt: { position: "absolute", top: 74, fontSize: 12.5, fontFamily: B },
-  keepLbl: { marginTop: 6, textAlign: "center", fontSize: 13, fontFamily: B },
+  sideTxt: { position: "absolute", top: 74, fontSize: 12, fontFamily: B },
+  keepLbl: { marginTop: 6, textAlign: "center", fontSize: 13.5, fontFamily: B },
   plusRow: { flexDirection: "row", gap: 8 },
   plus: { flex: 1, minHeight: 48, borderRadius: 999, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
   plusTxt: { fontSize: 15, fontFamily: XB, fontVariant: ["tabular-nums"] },
   main: { width: 82, height: 82, borderRadius: 41, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 12 }, elevation: 8 },
   done: { flex: 1, alignSelf: "stretch", alignItems: "center", justifyContent: "center", gap: 10 },
-  doneTitle: { marginTop: 10, fontSize: 28, lineHeight: 32, fontFamily: XB, letterSpacing: -0.5 },
-  doneText: { maxWidth: 290, textAlign: "center", fontSize: 15.5, lineHeight: 23, fontFamily: M },
+  doneTitle: { marginTop: 10, fontSize: 28, lineHeight: 34, fontFamily: XB, letterSpacing: -0.5 },
+  doneText: { maxWidth: 290, textAlign: "center", fontSize: 15, lineHeight: 22, fontFamily: M },
   doneBtns: { alignSelf: "stretch", gap: 8, marginTop: 18 },
   big: { flexDirection: "row", gap: 8, minHeight: 52, borderRadius: 999, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
-  bigTxt: { fontSize: 15.5, fontFamily: XB },
+  bigTxt: { fontSize: 15, fontFamily: XB },
   scrim: { backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
   sheet: { paddingHorizontal: 20, paddingTop: 8, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   handle: { alignSelf: "center", width: 40, height: 5, borderRadius: 3, marginBottom: 8 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   sheetTitle: { fontSize: 19, fontFamily: XB },
-  sheetSub: { fontSize: 14, lineHeight: 20, fontFamily: M, marginBottom: 4 },
+  sheetSub: { fontSize: 13.5, lineHeight: 19, fontFamily: M, marginBottom: 4 },
   discard: { minHeight: 44, alignItems: "center", justifyContent: "center" },
-  discardTxt: { fontSize: 14, fontFamily: B, textDecorationLine: "underline" },
+  discardTxt: { fontSize: 13.5, fontFamily: B, textDecorationLine: "underline" },
   close: { width: 44, height: 44, marginRight: -10, alignItems: "center", justifyContent: "center" },
 });

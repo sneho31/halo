@@ -1,6 +1,6 @@
 /*
   Demo data: a busy, realistic week, added through the same "Plan it" path a user takes.
-  Fixed times, tasks of every type and size, one high priority, and a little history (yesterday's work and a finished
+  Fixed times, tasks of every type and size, and a little history (yesterday's work and a finished
   task), so every screen has something to show. Used for screenshots and the live demo.
 */
 import { parseTask } from "../ai/ruleParser";
@@ -20,7 +20,7 @@ export const DEMO_LINES = [
   "Team meeting tomorrow 14:00 to 15:00",
   "Pay the electricity bill today, 15 minutes",
   "Call the bank tomorrow, 30 minutes",
-  "Slides for the design review by Thursday, 3 hours, high priority",
+  "Slides for the design review by Thursday, 3 hours",
   "Client proposal by Friday, about 5 hours",
   "Read chapter 4 by Saturday, 2 hours",
   "Practice guitar by Sunday, 2 hours",
@@ -36,7 +36,7 @@ function history(db: HaloDb, now: number): void {
   const done = (id: string, taskId: string, from: number, min: number): Session =>
     ({ id, taskId, start: from, end: from + min * MIN, state: "done", worked: min, reason: "Done yesterday.", more: [] });
   const books: Task = { id: "demo-books", title: "Return library books", source: "Return library books yesterday, 30 minutes", deadline: at(23, 59),
-    estimate: 30, effortSource: "words", type: "routine", priority: "normal", createdAt: addDays(y, -1), doneMin: 30, done: true };
+    estimate: 30, effortSource: "words", type: "routine", createdAt: addDays(y, -1), doneMin: 30, done: true };
   saveTask(db, books, now);
   const proposal = listTasks(db).find((t) => t.title === "Client proposal");
   const past = [done("demo-s1", books.id, at(17, 30), 30)];

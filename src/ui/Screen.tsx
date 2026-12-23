@@ -1,9 +1,11 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import { headDrop, headIn, mixHex, sheetLeft } from "../launch/scenes";
+import { offerSheet, SLIDE, splashColor, stage } from "../launch/stage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { barHeight } from "./barSize";
@@ -31,10 +33,29 @@ export function Screen({ hero, header, minibar, minibarAfter = 0, scrollRef, chi
   const headH = useRef(0);
   const flat = c.flat;
 
-  const miniStyle = useAnimatedStyle(() => ({ transform: [{ translateY: snap(mini ? 0 : -80) }] }), [mini]);
+  const hide = -(insets.top + 64);   // fully above the screen, status bar included
+  const miniStyle = useAnimatedStyle(() => ({ transform: [{ translateY: snap(mini ? 0 : hide) }] }));
+
+  // the opening (Today only): the sheet comes up from below the screen and the header fades in over the splash colour
+  const opens = hero === "today";
+  const splash = splashColor();
+  const rootStyle = useAnimatedStyle(() => {
+    const v = stage.slide.get();
+    return { backgroundColor: opens && v < SLIDE ? mixHex(splash, c.heroA, headIn(v)) : c.bg };
+  });
+  const headStyle = useAnimatedStyle(() => {
+    const v = opens ? stage.slide.get() : SLIDE;
+    return { opacity: headIn(v), transform: [{ translateY: headDrop(v) }] };
+  });
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: opens ? stage.drop.get() * sheetLeft(stage.slide.get()) : 0 }] }));
+  const sheet = useRef<HostInstance>(null);
+  useEffect(() => {
+    if (!opens) return;
+    return offerSheet((done) => { const v = sheet.current; if (!v) { done(null); return; } v.measureInWindow((_x, y, _w, h) => done(h > 0 ? y : null)); });
+  }, [opens]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
+    <Animated.View style={[{ flex: 1 }, rootStyle]}>
       <StatusBar style={hero || mode !== "light" ? "light" : "dark"} />
       <ScrollView
         ref={scrollRef}
@@ -48,19 +69,19 @@ export function Screen({ hero, header, minibar, minibarAfter = 0, scrollRef, chi
           if (minibar) setMini(y > Math.max(40, headH.current - minibarAfter));
         }}
       >
-        <View
+        <Animated.View
           onLayout={(e) => { headH.current = e.nativeEvent.layout.height; }}
           style={[s.header, { paddingTop: insets.top + space[3] }, // pitch black: the header has no visible edge, so the room for the lifted body would be an empty gap
-          hero && { paddingBottom: c.heroA === c.bg ? 26 : hero === "you" ? 40 + 26 : 34 + 26 }]}
+          hero && { paddingBottom: c.heroA === c.bg ? 26 : hero === "you" ? 40 + 26 : 34 + 26 }, opens && headStyle]}
         >
           {hero && <HeroBackground flat={flat} />}
           {hero === "today" && <HeroArt />}
           {hero === "you" && <HeroArt wide width={width} />}
           {header}
-        </View>
-        <View style={[s.body, { backgroundColor: c.bg, paddingBottom: barHeight(insets.bottom) + space[4] }, hero && s.lifted]}>
+        </Animated.View>
+        <Animated.View ref={sheet} collapsable={false} style={[s.body, { backgroundColor: c.bg, paddingBottom: barHeight(insets.bottom) + space[4] }, hero && s.lifted, opens && sheetStyle]}>
           {children}
-        </View>
+        </Animated.View>
       </ScrollView>
 
       {/* the status bar area turns solid once something scrolls under it */}
@@ -70,7 +91,7 @@ export function Screen({ hero, header, minibar, minibarAfter = 0, scrollRef, chi
           {minibar}
         </Animated.View>
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -95,8 +116,8 @@ function HeroBackground({ flat }: { flat: boolean }) {
 }
 
 /** Kicker + big title, with HALO's face on the right (hero) or optional controls (plain). */
-export function ScreenTitle({ kicker, title, onHero, face, right, onFaceLongPress }: {
-  kicker?: string; title: string; onHero?: boolean; face?: boolean; right?: ReactNode; onFaceLongPress?: () => void;
+export function ScreenTitle({ kicker, title, onHero, face, right, onFaceLongPress, onFacePress }: {
+  kicker?: string; title: string; onHero?: boolean; face?: boolean; right?: ReactNode; onFaceLongPress?: () => void; onFacePress?: () => void;
 }) {
   const { c } = useTheme();
   return (
@@ -106,7 +127,7 @@ export function ScreenTitle({ kicker, title, onHero, face, right, onFaceLongPres
         <Text accessibilityRole="header" style={[s.title, { color: onHero ? c.onHero : c.ink }]}>{title}</Text>
       </View>
       {right}
-      {face && <HaloFace onHero={onHero} onLongPress={onFaceLongPress} />}
+      {face && <HaloFace onHero={onHero} onLongPress={onFaceLongPress} onPress={onFacePress} />}
     </View>
   );
 }
@@ -129,12 +150,12 @@ const s = StyleSheet.create({
   header: { paddingHorizontal: space.screen, paddingBottom: space[5], overflow: "hidden" },
   head: { flexDirection: "row", alignItems: "center", gap: space[3], paddingTop: 8, paddingBottom: 4 },
   kicker: { fontSize: 12, lineHeight: 16, fontFamily: "PlusJakartaSans_600SemiBold" },
-  title: { fontSize: 26, lineHeight: 32, fontFamily: "PlusJakartaSans_800ExtraBold", letterSpacing: -0.4 },
+  title: { fontSize: 28, lineHeight: 34, fontFamily: "PlusJakartaSans_800ExtraBold", letterSpacing: -0.4 },
   face: { width: 48, height: 48, alignItems: "center", justifyContent: "center", marginRight: -4 },
   body: { flex: 1, paddingHorizontal: space.screen, paddingTop: space[5], gap: space[4] },
   lifted: { marginTop: -26, borderTopLeftRadius: 26, borderTopRightRadius: 26 },
   statusFill: { position: "absolute", top: 0, left: 0, right: 0 },
-  mini: { position: "absolute", left: 0, right: 0, height: 56 },
+  mini: { position: "absolute", left: 0, right: 0, height: 56, overflow: "hidden" },
   card: { borderRadius: radius.lg, padding: space[5], borderWidth: StyleSheet.hairlineWidth },
   btn: { marginTop: space[4], minHeight: TOUCH, borderRadius: radius.full, alignItems: "center", justifyContent: "center", alignSelf: "flex-start", paddingHorizontal: space[6] },
 });

@@ -62,6 +62,6 @@ const s = StyleSheet.create({
   fixed: { fontSize: 15, fontFamily: "PlusJakartaSans_700Bold" },
   ctl: { flexDirection: "row", alignItems: "center", gap: 6 },
   auto: { height: TOUCH - 8, justifyContent: "center", paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5 },
-  autoTxt: { fontSize: 14, fontFamily: "PlusJakartaSans_700Bold" },
+  autoTxt: { fontSize: 13.5, fontFamily: "PlusJakartaSans_700Bold" },
   hint: { fontSize: 13.5, lineHeight: 19.5, fontFamily: "PlusJakartaSans_500Medium" },
 });

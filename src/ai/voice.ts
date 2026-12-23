@@ -10,6 +10,9 @@ export interface VoiceEvents {
   onText: (text: string, final: boolean) => void;
   onEnd: () => void;
   onProblem: (p: VoiceProblem) => void;
+  /** The recogniser hears from now on. It needs a moment to get there after it starts (the phone opens the
+   microphone and its speech service), and words said before this are lost: say "Listening…" only from here. */
+  onReady?: () => void;
   /** how loud it is right now, 0 (silence) to 1; only phones report it */
   onLevel?: (level: number) => void;
 }
@@ -48,24 +51,84 @@ export function tidy(text: string): string {
   return t ? t[0].toUpperCase() + t.slice(1) : "";
 }
 
-/** Load the recogniser ahead of time, so the first hold starts listening at once instead of losing its first words. */
-export function prepareVoice(): void {
-  if (voiceAvailable()) import("expo-speech-recognition").catch(() => {});
+/** The words so far plus a new piece of speech; the piece's capital is dropped mid-sentence. */
+export function joinSpeech(said: string, piece: string): string {
+  if (!piece) return said;
+  if (!said) return piece;
+  return `${said} ${piece[0].toLowerCase()}${piece.slice(1)}`;
 }
 
-export async function startListening(ev: VoiceEvents): Promise<Listening | null> {
-  if (!voiceAvailable()) { ev.onProblem("unavailable"); return null; }
-  const { ExpoSpeechRecognitionModule: M } = await import("expo-speech-recognition");
-  const perm = await M.requestPermissionsAsync();
-  if (!perm.granted) { ev.onProblem("denied"); return null; }
+type Recogniser = (typeof import("expo-speech-recognition"))["ExpoSpeechRecognitionModule"];
+let loaded: Recogniser | null | undefined;
+/** The microphone is known to be allowed (checked without asking), so a start needs no question first. */
+let micOk = false;
+/** The last listening's "end". A new listening waits for it: heard by the new one, it would end that one at once. */
+let lastEnd: Promise<void> = Promise.resolve();
+
+/** The recogniser, loaded on first use like the app's other optional phone modules; null where it can't load. */
+function recogniser(): Recogniser | null {
+  if (loaded !== undefined) return loaded;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only when used, and only where the module exists
+  try { loaded = (require("expo-speech-recognition") as typeof import("expo-speech-recognition")).ExpoSpeechRecognitionModule; } catch { loaded = null; }
+  return loaded;
+}
+
+/** Load the recogniser and check the microphone ahead of time, without asking, so a hold can start listening at once. */
+export function prepareVoice(): void {
+  if (!voiceAvailable() || Platform.OS === "web") return;   // a browser asks for the microphone itself, when listening starts
+  recogniser()?.getPermissionsAsync().then((p) => { micOk = p.granted; }).catch(() => {});
+}
+
+/** Listening can start with no question to the user: the recogniser is loaded and the microphone already allowed. */
+export function micAllowed(): boolean {
+  return micOk && !!loaded;
+}
+
+/** Waits for the last listening to end, or `ms` at most: an "end" that never comes must not block the next one. */
+function afterLast(ms: number): Promise<void> {
+  return new Promise((done) => {
+    const t = setTimeout(done, ms);
+    void lastEnd.then(() => { clearTimeout(t); done(); });
+  });
+}
+
+/**
+  `continuous`: keep listening through pauses until stopped (Android 13+). The recogniser then sends the speech in
+  pieces; they are joined here, so `onText` always gets everything said so far.
+*/
+export async function startListening(ev: VoiceEvents, opts: { continuous?: boolean } = {}): Promise<Listening | null> {
+  const M = voiceAvailable() ? recogniser() : null;
+  if (!M) { ev.onProblem("unavailable"); return null; }
+  // asking takes a trip to the phone and back before the recogniser can start, so ask only when it isn't known
+  // to be allowed; the recogniser checks again itself and reports "not-allowed" if it was taken away since
+  if (!micOk) {
+    const perm = await M.requestPermissionsAsync();
+    if (!perm.granted) { ev.onProblem("denied"); return null; }
+    micOk = true;
+  }
+  await afterLast(400);
+  let ended = () => {};
+  lastEnd = new Promise((done) => { ended = done; });
+  let said = "";   // the pieces already finished, in continuous mode
   const subs = [
-    M.addListener("result", (e) => ev.onText(tidy(e.results[0]?.transcript ?? ""), e.isFinal)),
-    M.addListener("error", (e) => { const p = problemOf(e.error); if (p) ev.onProblem(p); }),
+    M.addListener("start", () => ev.onReady?.()),
+    M.addListener("result", (e) => {
+      const t = tidy(e.results[0]?.transcript ?? "");
+      if (!opts.continuous) { ev.onText(t, e.isFinal); return; }
+      const all = joinSpeech(said, t);
+      if (e.isFinal) said = all;
+      ev.onText(all, e.isFinal);
+    }),
+    M.addListener("error", (e) => {
+      const p = problemOf(e.error);
+      if (p === "denied") micOk = false;   // taken away in the phone's settings: ask again next time
+      if (p) ev.onProblem(p);
+    }),
     M.addListener("volumechange", (e) => ev.onLevel?.(loudness(e.value))),
-    M.addListener("end", () => { subs.forEach((s) => s.remove()); ev.onEnd(); }),
+    M.addListener("end", () => { subs.forEach((s) => s.remove()); ended(); ev.onEnd(); }),
   ];
   M.start({
-    lang: "en-US", interimResults: true, continuous: false, maxAlternatives: 1,
+    lang: "en-US", interimResults: true, continuous: !!opts.continuous, maxAlternatives: 1,
     volumeChangeEventOptions: { enabled: true, intervalMillis: 70 },
     // a short pause is still part of the sentence ("Essay by Friday ... about three hours")
     androidIntentOptions: { EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 1800, EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 1500 },

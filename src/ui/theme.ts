@@ -89,7 +89,8 @@ export const PALETTES: Record<Mode, Palette> = { light, dark, black };
 
 /* ---- Colour themes ---- */
 
-export type ThemeKey = "teal" | "vigil" | "dusk" | "forest" | "ember" | "ocean";
+/** Three themes. A theme saved before that (Vigil, Ember, Ocean) falls back to Calm Teal. */
+export type ThemeKey = "teal" | "dusk" | "forest";
 
 interface Accent { accent: string; strong: string; on: string; soft: string; onSoft: string }
 interface Seed {
@@ -162,29 +163,12 @@ function build(t: Seed): Record<"light" | "dark", Palette> {
 }
 
 const SEEDS: Record<Exclude<ThemeKey, "teal">, Seed> = {
-  vigil: { name: "Vigil", note: "Bone white, crimson and charcoal, with gold. Made for the hooded mascot.", tint: 60, tintK: 0.45, neutralOk: true,
-    light: { primary: "#A8232B", press: "#861B22", soft: "#F5E4E3", onSoft: "#6B1218", heroA: "#1E1A1B", heroB: "#2E2627", plan: "#D98A8E", mascot: "#E0797F" },
-    dark: { primary: "#F28B8F", on: "#2A0A0C", onSoft: "#F8C9CB", plan: "#8A3A3F", mascot: "#F28B8F", heroA: "#221C1D", heroB: "#2B2425" },
-    accent: {
-      light: { accent: "#E3A83B", strong: "#B7791F", on: "#2A1A05", soft: "#F6EBD6", onSoft: "#5E3D0A" },
-      dark: { accent: "#E8B04A", strong: "#F0BE5E", on: "#2A1A05", soft: "#2E2416", onSoft: "#F3D49A" },
-    } },
   dusk: { name: "Dusk", note: "Indigo evening. Good for night owls.",
     light: { primary: "#4F4AC2", press: "#3B379A", soft: "#E6E5F8", onSoft: "#2E2A7A", heroA: "#22205A", heroB: "#2E2A75", plan: "#8682DD", mascot: "#8F8BEA" },
     dark: { primary: "#A9A6F5", on: "#14123A", onSoft: "#CFCDFA", plan: "#4D4A9E", mascot: "#8F8BEA" } },
   forest: { name: "Forest", note: "Sage green. Grounded and quiet.",
     light: { primary: "#2E7253", press: "#225A41", soft: "#DDEDE3", onSoft: "#1C4A35", heroA: "#173A2B", heroB: "#1F4D39", plan: "#6BAA88", mascot: "#7CC79F" },
     dark: { primary: "#7CC79F", on: "#062014", onSoft: "#B5E2C9", plan: "#3B7A59", mascot: "#7CC79F" } },
-  ember: { name: "Ember", note: "Warm terracotta. Energetic, with a teal accent.", tintK: 0.7,
-    light: { primary: "#B04E28", press: "#8F3E1F", soft: "#F7E4DA", onSoft: "#6E2E15", heroA: "#4A2416", heroB: "#5E2E1B", plan: "#DA8B67", mascot: "#F4A27E" },
-    dark: { primary: "#F4A27E", on: "#2A1208", onSoft: "#F9CDB7", plan: "#9A4F2E", mascot: "#F4A27E" },
-    accent: {
-      light: { accent: "#6FC3D1", strong: "#1C7A8C", on: "#06262B", soft: "#D9EEF2", onSoft: "#0F4A55" },
-      dark: { accent: "#6FC3D1", strong: "#6FC3D1", on: "#062226", soft: "#14292C", onSoft: "#A8E0E9" },
-    } },
-  ocean: { name: "Ocean", note: "Deep blue. Clear and professional.",
-    light: { primary: "#1D5FA6", press: "#164A82", soft: "#DDE8F5", onSoft: "#123D6B", heroA: "#0F2A4A", heroB: "#15375F", plan: "#6E9FD6", mascot: "#74ACE6" },
-    dark: { primary: "#74ACE6", on: "#06182B", onSoft: "#B6D3F2", plan: "#2F5F94", mascot: "#74ACE6" } },
 };
 
 export interface Theme { key: ThemeKey; name: string; note: string; light: Palette; dark: Palette }
@@ -216,5 +200,8 @@ export const type = {
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 10: 40, screen: 20 } as const;
 export const radius = { xs: 6, sm: 10, md: 14, lg: 20, xl: 28, full: 999 } as const;
 /** Minimum touch target: 48 dp (QA decision 6: chips and small buttons are 48 dp tall, not 36). */
+/** How strongly something already done still shows: today's finished sessions, the week's finished tasks. */
+export const FADED = 0.62;
+
 export const TOUCH = 48;
 export const motion = { fast: 120, base: 220, slow: 340 } as const;

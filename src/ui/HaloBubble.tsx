@@ -6,6 +6,8 @@ import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useShallow } from "zustand/react/shallow";
 import * as copy from "../copy";
+import { runState } from "../engine/focusRun";
+import { useLaunching } from "../launch/stage";
 import { Halo } from "../mascot/Halo";
 import { usePlan } from "../state/store";
 import { placeOn, route, showFor, type HaloMsg } from "../state/voice";
@@ -14,21 +16,31 @@ import { mix } from "./color";
 import { useTheme } from "./ThemeProvider";
 import { radius, TOUCH } from "./theme";
 
-const useVoice = () => usePlan(useShallow((s) => ({ m: s.halo, view: s.haloView, voice: s.voice })));
+const useVoice = () => usePlan(useShallow((s) => ({ m: s.halo, view: s.haloView })));
+/** in the header while nothing is said: focused during a focus round, resting on its break, quiet otherwise */
+const useRestingMood = () => usePlan((s) => {
+  const run = s.focusRun;
+  if (!run) return "quiet" as const;
+  const st = runState(run, s.now);
+  if (st.finished) return "quiet" as const;
+  return run.segs[st.seg].kind === "focus" ? "focus" as const : "pause" as const;
+});
 
 /** HALO's face in the header. Tapping it shows the last message again; a dot means one went by unread. */
-export function HaloFace({ onHero, onLongPress }: { onHero?: boolean; onLongPress?: () => void }) {
+export function HaloFace({ onHero, onLongPress, onPress }: { onHero?: boolean; onLongPress?: () => void; onPress?: () => void }) {
   const { c } = useTheme();
-  const { m, view, voice } = useVoice();
-  if (voice === "off") return onLongPress ? <Pressable accessibilityElementsHidden importantForAccessibility="no" onLongPress={onLongPress} delayLongPress={500} style={s.face} /> : null;
-  const mine = !!m && route(m, voice) === "bubble";
-  const speaking = mine && view === "shown", unread = mine && view === "unread";
+  const { m, view } = useVoice();
+  const resting = useRestingMood();
+  // his message waits until the opening is over
+  const launching = useLaunching();
+  const mine = !!m && route(m) === "bubble";
+  const speaking = mine && view === "shown" && !launching, unread = mine && view === "unread";
   const { hideHalo, showHalo } = usePlan.getState();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={unread ? copy.halo.hasMessage : "HALO"} accessibilityHint={onLongPress ? "Long-press for demo tools" : undefined}
-      onPress={() => { if (mine) { if (speaking) hideHalo(false); else showHalo(); } }} onLongPress={onLongPress} delayLongPress={500}
+    <Pressable accessibilityRole="button" accessibilityLabel={unread ? copy.halo.hasMessage : "HALO"} accessibilityHint={onLongPress ? copy.history.holdHint : undefined}
+      onPress={() => { if (mine) { if (speaking) hideHalo(false); else showHalo(); } else onPress?.(); }} onLongPress={onLongPress} delayLongPress={500}
       style={[s.face, speaking && { backgroundColor: c.mascot + "2E" }]}>
-      <Halo state={speaking ? m.state : "quiet"} size={44} onHero={onHero} />
+      <Halo state={speaking ? m.state : resting} size={44} onHero={onHero} />
       {unread && <View style={[s.dot, { backgroundColor: c.accent, borderColor: c.heroA }]} />}
     </Pressable>
   );
@@ -91,11 +103,13 @@ function Snack({ m, page }: { m: HaloMsg; page: boolean }) {
 /** Everything HALO says, once for the whole app. It floats above the screens, so nothing in the layout moves. */
 export function HaloBubble() {
   const path = usePathname();
-  const { m, view, voice } = useVoice();
+  const { m, view } = useVoice();
   const scrolled = usePlan((x) => x.todayScrolled);
   const id = usePlan((x) => x.haloId);
-  const shown = !!m && view === "shown";
-  const place = m ? placeOn(path, m, voice) : "none";
+  // nothing pops up over the launch animation; the message waits for it (its timer too)
+  const launching = useLaunching();
+  const shown = !!m && view === "shown" && !launching;
+  const place = m ? placeOn(path, m) : "none";
 
   // a new screen, or coming back to the app, is a new visit
   useEffect(() => { usePlan.getState().newVisit(); }, [path]);
@@ -126,13 +140,13 @@ const s = StyleSheet.create({
   shadow: { shadowColor: "#0E2A2E", shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
   tail: { position: "absolute", right: 18, top: -7, width: 16, height: 16, borderRadius: 3, borderWidth: 1, transform: [{ rotate: "45deg" }] },
   tailCover: { position: "absolute", right: 14, top: 0, width: 24, height: 10 },
-  text: { fontSize: 14.5, lineHeight: 20.5, fontFamily: M },
+  text: { fontSize: 15, lineHeight: 21, fontFamily: M },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
   small: { minHeight: 34, paddingHorizontal: 14, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
-  big: { minHeight: TOUCH, paddingHorizontal: 14, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
+  big: { minHeight: TOUCH, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
   smallTxt: { fontSize: 13.5, lineHeight: 18, fontFamily: B },
   x: { width: 26, height: 26, marginTop: -4, marginRight: -2, alignItems: "center", justifyContent: "center" },
   snack: { position: "absolute", left: 12, right: 12, zIndex: 20, flexDirection: "row", alignItems: "center", minHeight: 52, paddingLeft: 16, paddingRight: 4, borderRadius: 14, elevation: 8 },
-  snackTxt: { flex: 1, paddingVertical: 8, fontSize: 14, lineHeight: 19.5, fontFamily: M },
+  snackTxt: { flex: 1, paddingVertical: 8, fontSize: 13.5, lineHeight: 19, fontFamily: M },
   snackBtn: { minWidth: TOUCH, minHeight: TOUCH, alignItems: "center", justifyContent: "center" },
 });

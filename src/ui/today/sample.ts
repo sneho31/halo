@@ -12,7 +12,7 @@ export function sampleDay(real = Date.now()): PlanInput {
   const now = at(19, 5);
   const task = (id: string, title: string, type: Task["type"], estimate: number, dueInDays: number): Task => ({
     id, title, source: title, deadline: day + (dueInDays + 1) * 24 * 60 * MIN - MIN, estimate, effortSource: "words",
-    type, priority: "normal", createdAt: day, doneMin: 0,
+    type, createdAt: day, doneMin: 0,
   });
   const tasks = [
     task("emails", "Reply to client emails", "routine", 30, 0),

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- until the first drawing arrives -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:background="@drawable/halo_w_clip" android:clipToOutline="true" android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView style="@style/HaloWFill" android:id="@+id/w_base" android:src="@drawable/halo_w_bg" android:tint="@color/halo_w_base" />
+  <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp">
+    <TextView android:id="@+id/w_wait" style="@style/HaloWLabel" android:layout_height="match_parent" android:text="@string/halo_loading" android:textColor="@color/halo_w_ink2" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:gravity="center" />
+  </FrameLayout>
+</FrameLayout>

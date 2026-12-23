@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Now and next with nothing to list: HALO says how the day stands -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:background="@drawable/halo_w_clip" android:clipToOutline="true" android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView style="@style/HaloWFill" android:id="@+id/w_base" android:src="@drawable/halo_w_bg" android:tint="@color/halo_w_base" />
+  <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp">
+    <FrameLayout android:id="@+id/w_calm" android:layout_width="match_parent" android:layout_height="match_parent">
+      <ImageView style="@style/HaloWEdge" android:id="@+id/w_calm_edge" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_card_edge" />
+      <ImageView style="@style/HaloWFace" android:id="@+id/w_calm_face" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_card" />
+      <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingTop="6dp" android:paddingEnd="14dp" android:paddingBottom="9dp">
+        <ImageView android:id="@+id/w_halo" android:layout_width="92dp" android:layout_height="92dp" android:src="@drawable/halo_w_halo" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1" android:layout_marginStart="14dp">
+          <TextView android:id="@+id/w_say" style="@style/HaloWTextBold" android:layout_height="wrap_content" android:text="Free today" android:textColor="@color/halo_w_ink" android:textSize="20sp" android:autoSizeMaxTextSize="20sp" android:autoSizeMinTextSize="10.5dp" android:maxLines="2" />
+          <TextView android:id="@+id/w_say_more" style="@style/HaloWText" android:layout_height="18dp" android:text="Tap to add a task" android:textColor="@color/halo_w_ink2" android:textSize="13sp" android:autoSizeMaxTextSize="13sp" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <FrameLayout android:id="@+id/w_add" android:layout_width="56dp" android:layout_height="56dp" android:visibility="gone" android:layout_marginStart="10dp" android:contentDescription="@string/halo_w_add">
+          <ImageView style="@style/HaloWEdge" android:id="@+id/w_add_edge" android:src="@drawable/halo_w_round" android:tint="@color/halo_w_main_edge" />
+          <ImageView style="@style/HaloWFace" android:id="@+id/w_add_face" android:src="@drawable/halo_w_round" android:tint="@color/halo_w_main" />
+          <ImageView style="@style/HaloWIcon" android:id="@+id/w_add_icon" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/halo_w_plus" android:tint="@color/halo_w_on_main" android:layout_gravity="center" android:layout_marginBottom="1.5dp" />
+        </FrameLayout>
+      </LinearLayout>
+    </FrameLayout>
+  </FrameLayout>
+</FrameLayout>

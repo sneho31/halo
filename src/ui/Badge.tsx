@@ -23,7 +23,7 @@ export function Badge({ status, label, onHero, plain }: { status: Status; label?
 
 const s = StyleSheet.create({
   badge: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 24, paddingVertical: 2, paddingLeft: 8, paddingRight: 10, borderRadius: 999, alignSelf: "flex-start" },
-  txt: { fontSize: 12.5, fontFamily: "PlusJakartaSans_700Bold" },
+  txt: { fontSize: 12, fontFamily: "PlusJakartaSans_700Bold" },
   plain: { paddingLeft: 0, paddingRight: 0, height: undefined },
-  plainTxt: { fontSize: 12.5, fontFamily: "PlusJakartaSans_600SemiBold" },
+  plainTxt: { fontSize: 12, fontFamily: "PlusJakartaSans_600SemiBold" },
 });

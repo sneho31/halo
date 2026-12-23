@@ -10,7 +10,7 @@ import { addToBook, CAL_HI, learnedFactor, taskRatio, type CalBook } from "../ca
 import { endFocus } from "../service";
 import { seedDemo } from "../demo";
 
-const task = (id: string, estimate: number): Task => ({ id, title: id, source: id, deadline: 0, estimate, effortSource: "words", type: "focus", priority: "normal", createdAt: 0, doneMin: 0, done: true });
+const task = (id: string, estimate: number): Task => ({ id, title: id, source: id, deadline: 0, estimate, effortSource: "words", type: "focus", createdAt: 0, doneMin: 0, done: true });
 const ses = (taskId: string, worked: number, timed?: number): Session => ({ id: `${taskId}-${worked}`, taskId, start: 0, end: 0, state: "done", worked, timed, reason: "", more: [] });
 
 test("learns only from tasks the timer measured", () => {

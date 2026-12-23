@@ -2,8 +2,9 @@ import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { askGemma, deleteModel, downloadModel, hasModel, loadModel, unloadModel, type GemmaRun } from "../ai/gemma";
+import { askGemma, loadModel, unloadModel, type GemmaRun } from "../ai/gemma";
 import { MESSY, passes, score, total, type Answer } from "../ai/messyCases";
+import { deleteModel, getModel, MODEL_BYTES, useModel } from "../ai/model";
 import { parseTask } from "../ai/ruleParser";
 import { DEMO_TOOLS } from "../state/demo";
 import type { TaskType } from "../engine/types";
@@ -42,7 +43,8 @@ export default function GemmaRoute() {
 
 function GemmaTest() {
   const { c } = useTheme();
-  const [ready, setReady] = useState(hasModel);
+  const model = useModel();
+  const ready = model.at === "here";
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [runs, setRuns] = useState<GemmaRun[]>([]);
@@ -54,12 +56,7 @@ function GemmaTest() {
     try { await job(); } catch (e) { setStatus(e instanceof Error ? e.message : String(e)); }
     setBusy(false);
   };
-  const download = () => run(async () => {
-    let last = -1;
-    await downloadModel((f) => { const p = Math.floor(f * 100); if (p !== last) { last = p; setStatus(`Downloading… ${p}%`); } });
-    setReady(true);
-    setStatus("Downloaded. Run the test next.");
-  });
+
   const test = () => run(async () => {
     setRuns([]);
     setMessy([]);
@@ -103,7 +100,8 @@ function GemmaTest() {
   // development: halo://gemma?auto=messy runs the messy test by itself (results go to the log)
   const { auto } = useLocalSearchParams<{ auto?: string }>();
   useEffect(() => { if (__DEV__ && auto === "messy" && ready) void messyTest(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const remove = () => run(async () => { await unloadModel(); deleteModel(); setReady(false); setRuns([]); setStatus("Model deleted."); });
+  const remove = () => run(async () => { await unloadModel(); deleteModel(); setRuns([]); setStatus("Model deleted."); });
+  const line = model.at === "getting" ? `Downloading… ${Math.floor((model.got / MODEL_BYTES) * 100)}%` : model.at === "failed" ? "The download stopped." : status;
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={s.wrap}>
@@ -111,14 +109,14 @@ function GemmaTest() {
         <Text accessibilityRole="header" style={[s.title, { color: c.ink }]}>Gemma test</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} style={s.close}><X size={22} color={c.ink2} /></Pressable>
       </View>
-      <Text style={[s.txt, { color: c.ink2 }]}>Gemma 3 1B, 806 MB. Use Wi-Fi and keep this screen open while it downloads. Gemma is provided under the Gemma Terms of Use.</Text>
+      <Text style={[s.txt, { color: c.ink2 }]}>Gemma 3 1B, 806 MB. Gemma is provided under the Gemma Terms of Use.</Text>
       <View style={s.pills}>
-        {!ready && <Pill onPress={busy ? undefined : download}>Download model</Pill>}
+        {!ready && <Pill onPress={() => getModel()}>Download model</Pill>}
         {ready && <Pill pressed onPress={busy ? undefined : test}>Run the test</Pill>}
         {ready && <Pill onPress={busy ? undefined : messyTest}>Messy test</Pill>}
         {ready && <Pill onPress={busy ? undefined : remove}>Delete model</Pill>}
       </View>
-      {status !== "" && <Text selectable style={[s.status, { color: c.onPrimarySoft, backgroundColor: c.primarySoft }]}>{status}</Text>}
+      {line !== "" && <Text selectable style={[s.status, { color: c.onPrimarySoft, backgroundColor: c.primarySoft }]}>{line}</Text>}
       {runs.map((r, i) => (
         <View key={CASES[i].text} style={[s.card, { backgroundColor: c.surface, borderColor: c.line }]}>
           <Text style={[s.case, { color: c.ink }]}>{CASES[i].text}</Text>
@@ -146,11 +144,11 @@ function GemmaTest() {
 const s = StyleSheet.create({
   wrap: { paddingHorizontal: space.screen, paddingTop: space[10], paddingBottom: space[10], gap: space[3] },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  title: { fontSize: 22, lineHeight: 28, fontFamily: "PlusJakartaSans_800ExtraBold" },
+  title: { fontSize: 24, lineHeight: 30, fontFamily: "PlusJakartaSans_800ExtraBold" },
   close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -10 },
-  txt: { fontSize: 13, lineHeight: 18, fontFamily: "PlusJakartaSans_500Medium" },
+  txt: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   status: { padding: space[3], borderRadius: radius.md, overflow: "hidden", fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_600SemiBold" },
   card: { padding: space[3], gap: 2, borderRadius: radius.md, borderWidth: 1 },
-  case: { fontSize: 14, lineHeight: 20, fontFamily: "PlusJakartaSans_700Bold" },
+  case: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_700Bold" },
 });

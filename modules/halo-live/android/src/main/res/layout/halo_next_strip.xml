@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Now and next, 4 x 1: the task, and beside it the one that comes after -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:background="@drawable/halo_w_clip" android:clipToOutline="true" android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView style="@style/HaloWFill" android:id="@+id/w_base" android:src="@drawable/halo_w_bg" android:tint="@color/halo_w_base" />
+  <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:padding="6dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical">
+      <FrameLayout android:id="@+id/w_task" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+        <ImageView style="@style/HaloWEdge" android:id="@+id/w_task_edge" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_hero_edge" />
+        <ImageView style="@style/HaloWFace" android:id="@+id/w_task_face" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_hero" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingTop="9dp" android:paddingEnd="8dp" android:paddingBottom="11dp">
+          <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:orientation="vertical" android:layout_weight="1">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="15dp" android:orientation="horizontal" android:gravity="center_vertical">
+              <ImageView style="@style/HaloWIcon" android:id="@+id/w_dot" android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/halo_w_dot" android:tint="@color/halo_w_now" android:layout_marginEnd="6dp" />
+              <TextView android:id="@+id/w_eye" style="@style/HaloWTextBold" android:layout_height="match_parent" android:text="Now · 20 min left" android:textColor="@color/halo_w_now_pale" />
+            </LinearLayout>
+            <TextView android:id="@+id/w_title" style="@style/HaloWTextBold" android:layout_height="0dp" android:text="Essay draft" android:textColor="@color/halo_w_on_hero" android:textSize="17sp" android:autoSizeMaxTextSize="17sp" android:autoSizeMinTextSize="10.5dp" android:maxLines="3" android:layout_weight="1" android:layout_marginTop="1dp" />
+            <ProgressBar android:id="@+id/w_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:max="100" android:progress="67" android:indeterminate="false" android:progressDrawable="@drawable/halo_w_bar" android:progressTint="@color/halo_w_now" android:progressBackgroundTint="@color/halo_w_track" android:importantForAccessibility="no" android:layout_marginTop="5dp" />
+          </LinearLayout>
+          <FrameLayout android:id="@+id/w_go" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="8dp" android:contentDescription="@string/halo_w_focus">
+            <ImageView style="@style/HaloWEdge" android:id="@+id/w_go_edge" android:src="@drawable/halo_w_round" android:tint="@color/halo_w_go_edge" />
+            <ImageView style="@style/HaloWFace" android:id="@+id/w_go_face" android:src="@drawable/halo_w_round" android:tint="@color/halo_w_go" />
+            <ImageView style="@style/HaloWIcon" android:id="@+id/w_go_icon" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/halo_w_play" android:tint="@color/halo_w_on_go" android:layout_gravity="center" android:layout_marginBottom="1.5dp" />
+          </FrameLayout>
+          <FrameLayout android:id="@+id/w_done" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="4dp" android:visibility="gone" android:contentDescription="@string/halo_w_done">
+            <ImageView style="@style/HaloWEdge" android:id="@+id/w_done_edge" android:src="@drawable/halo_w_round" android:tint="@color/halo_w_quiet_edge" />
+            <ImageView style="@style/HaloWFace" android:id="@+id/w_done_face" android:src="@drawable/halo_w_round" android:tint="@color/halo_w_quiet" />
+            <ImageView style="@style/HaloWIcon" android:id="@+id/w_done_icon" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/halo_w_check" android:tint="@color/halo_w_on_hero" android:layout_gravity="center" android:layout_marginBottom="1.5dp" />
+          </FrameLayout>
+        </LinearLayout>
+      </FrameLayout>
+      <!-- a day without a task to show: HALO says how it stands -->
+      <FrameLayout android:id="@+id/w_calm" android:layout_width="0dp" android:layout_height="match_parent" android:visibility="gone" android:layout_weight="1">
+        <ImageView style="@style/HaloWEdge" android:id="@+id/w_calm_edge" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_card_edge" />
+        <ImageView style="@style/HaloWFace" android:id="@+id/w_calm_face" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_card" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingTop="4dp" android:paddingEnd="8dp" android:paddingBottom="7dp">
+          <ImageView android:id="@+id/w_halo" android:layout_width="56dp" android:layout_height="56dp" android:src="@drawable/halo_w_halo" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+          <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:layout_weight="1" android:layout_marginStart="8dp">
+            <TextView android:id="@+id/w_say" style="@style/HaloWTextBold" android:layout_height="22dp" android:text="Free today" android:textColor="@color/halo_w_ink" android:textSize="17sp" android:autoSizeMaxTextSize="17sp" android:autoSizeMinTextSize="10.5dp" />
+            <TextView android:id="@+id/w_say_more" style="@style/HaloWText" android:layout_height="17dp" android:text="Tap to add a task" android:textColor="@color/halo_w_ink2" android:textSize="13sp" android:autoSizeMaxTextSize="13sp" android:layout_marginTop="1dp" />
+          </LinearLayout>
+          <FrameLayout android:id="@+id/w_add" android:layout_width="48dp" android:layout_height="48dp" android:visibility="gone" android:layout_marginStart="8dp" android:contentDescription="@string/halo_w_add">
+            <ImageView style="@style/HaloWEdge" android:id="@+id/w_add_edge" android:src="@drawable/halo_w_round" android:tint="@color/halo_w_main_edge" />
+            <ImageView style="@style/HaloWFace" android:id="@+id/w_add_face" android:src="@drawable/halo_w_round" android:tint="@color/halo_w_main" />
+            <ImageView style="@style/HaloWIcon" android:id="@+id/w_add_icon" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/halo_w_plus" android:tint="@color/halo_w_on_main" android:layout_gravity="center" android:layout_marginBottom="1.5dp" />
+          </FrameLayout>
+        </LinearLayout>
+      </FrameLayout>
+      <FrameLayout android:id="@+id/w_next" android:layout_width="124dp" android:layout_height="match_parent" android:layout_marginStart="5dp">
+        <ImageView style="@style/HaloWEdge" android:id="@+id/w_next_edge" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_card_edge" />
+        <ImageView style="@style/HaloWFace" android:id="@+id/w_next_face" android:src="@drawable/halo_w_card" android:tint="@color/halo_w_card" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingStart="11dp" android:paddingTop="9dp" android:paddingEnd="9dp" android:paddingBottom="11dp">
+          <TextView android:id="@+id/w_then" style="@style/HaloWTextMedium" android:layout_height="wrap_content" android:text="Then 6:45 PM" android:textColor="@color/halo_w_ink2" />
+          <TextView android:id="@+id/w_then_title" style="@style/HaloWTextMedium" android:layout_height="0dp" android:text="Pay the bill" android:textColor="@color/halo_w_ink" android:textSize="14sp" android:autoSizeMaxTextSize="14sp" android:autoSizeMinTextSize="10.5dp" android:maxLines="3" android:gravity="top" android:layout_weight="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+      </FrameLayout>
+    </LinearLayout>
+  </FrameLayout>
+</FrameLayout>

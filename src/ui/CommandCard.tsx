@@ -1,8 +1,10 @@
 import { ArrowRight, CalendarX2, Pin } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useShallow } from "zustand/react/shallow";
 import * as copy from "../copy";
+import { Halo } from "../mascot/Halo";
+import { Button } from "./Button";
 import type { Command, Part } from "../ai/commands";
 import { addDays, fmtDur, fmtTime, relSession, startOfDay, WD_LONG, weekday } from "../engine/time";
 import { blockOf, dayLoad, planMove, previewBlock } from "../state/commands";
@@ -22,7 +24,7 @@ const partName = (p: Part | null) => (p === "evening" ? " evening" : p === "morn
  */
 export function CommandCard({ cmd, onDone }: { cmd: Command; onDone: () => void }) {
   const { c } = useTheme();
-  const plan = usePlan(useShallow((s) => ({ now: s.now, profile: s.profile, tasks: s.tasks, sessions: s.sessions, commitments: s.commitments })));
+  const plan = usePlan(useShallow((s) => ({ now: s.now, profile: s.profile, tasks: s.tasks, sessions: s.sessions, commitments: s.commitments, calBlocks: s.calBlocks })));
   const input = useMemo(() => planInputOf(plan), [plan]);
   const now = plan.now;
   const [day, setDay] = useState<number | null>(cmd.day);
@@ -36,10 +38,7 @@ export function CommandCard({ cmd, onDone }: { cmd: Command; onDone: () => void 
   );
   const dayPills = days.map((d) => ({ key: String(d), label: dayName(d, now), on: () => setDay(d) }));
   const go = (label: string, run: () => void, kind: "primary" | "soft" = "primary") => (
-    <Pressable key={label} accessibilityRole="button" onPress={() => { feel("light"); run(); onDone(); }}
-      style={({ pressed }) => [s.cta, { backgroundColor: kind === "soft" ? c.primarySoft : pressed ? c.primaryPress : c.primary }]}>
-      <Text style={[s.ctaTxt, { color: kind === "soft" ? c.onPrimarySoft : c.onPrimary }]}>{label}</Text>
-    </Pressable>
+    <Button key={label} size="lg" kind={kind === "soft" ? "tonal" : "fill"} style={{ marginTop: 4 }} onPress={() => { feel("light"); run(); onDone(); }}>{label}</Button>
   );
 
   let body: React.ReactNode = null;
@@ -62,7 +61,8 @@ export function CommandCard({ cmd, onDone }: { cmd: Command; onDone: () => void 
     }
   } else {
     const t = plan.tasks.find((x) => x.id === taskId);
-    if (!cmd.matches.length) body = <Text style={[s.q, { color: c.ink }]}>{copy.cmd.noTask(cmd.query)}</Text>;
+    // no task by that name: he is puzzled
+    if (!cmd.matches.length) body = <View style={s.puzzled}><Halo state="puzzled" size={28} /><Text style={[s.q, s.shrink, { color: c.ink }]}>{copy.cmd.noTask(cmd.query)}</Text></View>;
     else if (!t) body = ask(copy.cmd.whichTask, cmd.matches.map((m) => ({ key: m.id, label: m.title, on: () => setTaskId(m.id) })));
     else if (day == null) body = ask(copy.cmd.whichDay, dayPills);
     else {
@@ -106,16 +106,16 @@ export function CommandCard({ cmd, onDone }: { cmd: Command; onDone: () => void 
 const s = StyleSheet.create({
   card: { gap: 10, marginTop: 16, padding: 16, borderRadius: radius.lg + 4 },
   kicker: { flexDirection: "row", alignItems: "center", gap: 6 },
-  kickerTxt: { fontSize: 12.5, fontFamily: "PlusJakartaSans_800ExtraBold", letterSpacing: 0.3 },
-  title: { fontSize: 17, lineHeight: 23, fontFamily: "PlusJakartaSans_800ExtraBold" },
-  q: { fontSize: 15.5, lineHeight: 22, fontFamily: "PlusJakartaSans_700Bold" },
-  line: { fontSize: 14, lineHeight: 20, fontFamily: "PlusJakartaSans_500Medium" },
-  small: { fontSize: 12.5, lineHeight: 17, fontFamily: "PlusJakartaSans_500Medium" },
+  kickerTxt: { fontSize: 12, fontFamily: "PlusJakartaSans_800ExtraBold", letterSpacing: 0.3 },
+  title: { fontSize: 16, lineHeight: 22, fontFamily: "PlusJakartaSans_800ExtraBold" },
+  q: { fontSize: 15, lineHeight: 21, fontFamily: "PlusJakartaSans_700Bold" },
+  puzzled: { flexDirection: "row", alignItems: "center", gap: 10 },
+  shrink: { flexShrink: 1 },
+  line: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
+  small: { fontSize: 12, lineHeight: 16, fontFamily: "PlusJakartaSans_500Medium" },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   moveRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  from: { fontSize: 14.5, fontFamily: "PlusJakartaSans_600SemiBold", textDecorationLine: "line-through", fontVariant: ["tabular-nums"] },
-  to: { fontSize: 14.5, fontFamily: "PlusJakartaSans_800ExtraBold", fontVariant: ["tabular-nums"] },
+  from: { fontSize: 15, fontFamily: "PlusJakartaSans_600SemiBold", textDecorationLine: "line-through", fontVariant: ["tabular-nums"] },
+  to: { fontSize: 15, fontFamily: "PlusJakartaSans_800ExtraBold", fontVariant: ["tabular-nums"] },
   pinRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  cta: { minHeight: 50, marginTop: 4, borderRadius: 999, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
-  ctaTxt: { fontSize: 15.5, fontFamily: "PlusJakartaSans_800ExtraBold" },
 });

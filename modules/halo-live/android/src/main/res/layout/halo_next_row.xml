@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- one line of the list: when, its colour, what, how long -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="0dp" android:orientation="vertical" android:layout_weight="1" android:id="@+id/r_row">
+  <ImageView style="@style/HaloWIcon" android:id="@+id/r_line" android:layout_width="match_parent" android:layout_height="1dp" android:src="@drawable/halo_w_line" android:tint="@color/halo_w_line" android:visibility="gone" />
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:orientation="horizontal" android:gravity="center_vertical" android:layout_weight="1">
+    <TextView android:id="@+id/r_time" style="@style/HaloWTextMedium" android:layout_width="64dp" android:layout_height="match_parent" android:text="6:45 PM" android:textColor="@color/halo_w_ink2" android:maxLines="2" android:paddingEnd="6dp" />
+    <ImageView style="@style/HaloWIcon" android:id="@+id/r_dot" android:layout_width="4dp" android:layout_height="22dp" android:src="@drawable/halo_w_stripe" android:tint="@color/halo_w_kind" />
+    <TextView android:id="@+id/r_title" style="@style/HaloWTextMedium" android:layout_width="0dp" android:layout_height="match_parent" android:text="Pay the bill" android:textColor="@color/halo_w_ink" android:textSize="14sp" android:autoSizeMaxTextSize="14sp" android:autoSizeMinTextSize="10.5dp" android:maxLines="2" android:layout_weight="1" android:layout_marginStart="10dp" android:paddingTop="3dp" android:paddingBottom="3dp" />
+    <TextView android:id="@+id/r_dur" style="@style/HaloWLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="15 m" android:textColor="@color/halo_w_ink3" android:textSize="12sp" android:layout_marginStart="8dp" />
+  </LinearLayout>
+</LinearLayout>

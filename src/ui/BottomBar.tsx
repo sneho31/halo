@@ -15,6 +15,8 @@ import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } f
 import { scheduleOnRN } from "react-native-worklets";
 import { useVoice } from "../ai/useVoice";
 import { prepareVoice, type VoiceProblem } from "../ai/voice";
+import { sheetLeft } from "../launch/scenes";
+import { stage } from "../launch/stage";
 import { Halo } from "../mascot/Halo";
 import { usePlan } from "../state/store";
 import { barHeight, barPad } from "./barSize";
@@ -37,11 +39,14 @@ export function cradlePath(w: number, h: number): string {
 }
 
 /** A problem with voice, in the plain system voice. */
-export const sayVoiceProblem = (p: VoiceProblem) => usePlan.getState().say({ text: copy.voice[p === "no-speech" ? "noSpeech" : p], state: "quiet", kind: "system" });
+export const sayVoiceProblem = (p: VoiceProblem) => usePlan.getState().say({ text: copy.voice[p === "no-speech" ? "noSpeech" : p], state: p === "no-speech" ? "puzzled" : "quiet", kind: "system" });
 
 /**
  * Tap + to type a task. Hold + to talk, like a voice note: release to add, slide away to cancel.
  * `onSpoken` takes the words instead of opening the Add sheet (the first run fills its own field).
+ * The phone's recogniser needs a moment to start hearing, and words said before that are lost. So a press that lasts
+ * starts it early (before the hold registers), and the card says "Getting ready…" until it really hears; then it says
+ * "Listening…" and the + buzzes once: talk now.
  */
 function AddButton({ onTap = () => router.push("/add"), onSpoken }: { onTap?: () => void; onSpoken?: (text: string) => void }) {
   const { c } = useTheme();
@@ -50,11 +55,15 @@ function AddButton({ onTap = () => router.push("/add"), onSpoken }: { onTap?: ()
   const [mode, setMode] = useState<"idle" | "listen" | "cancel">("idle");
   const pressed = useSharedValue(0);
   const away = useSharedValue(false);
+  const held = useSharedValue(false);   // this press became a hold
 
-  const begin = () => { feel("listen"); setMode("listen"); void voice.start(); };
+  const warm = () => voice.warm();
+  // over without becoming a hold (a tap, or the touch went elsewhere): stop the early start
+  const drop = () => voice.drop();
+  const begin = () => { setMode("listen"); void voice.start(); };
   const end = async (cancel: boolean) => {
     setMode("idle");
-    if (cancel) { voice.cancel(); return; }
+    if (cancel) { voice.drop(); return; }
     const text = (await voice.finish()).trim();
     if (onSpoken) { if (text) onSpoken(text); return; }
     if (text) router.push({ pathname: "/add", params: { prefill: text } });
@@ -65,7 +74,7 @@ function AddButton({ onTap = () => router.push("/add"), onSpoken }: { onTap?: ()
   });
   const hold = usePanGesture({
     activateAfterLongPress: 350,
-    onActivate: () => { "worklet"; away.value = false; scheduleOnRN(begin); },
+    onActivate: () => { "worklet"; away.value = false; held.value = true; scheduleOnRN(begin); },
     onUpdate: (e) => {
       "worklet";
       const far = Math.hypot(e.translationX, e.translationY) > 72;
@@ -73,16 +82,21 @@ function AddButton({ onTap = () => router.push("/add"), onSpoken }: { onTap?: ()
     },
     // let go: add; slid away, or the system took the touch: cancel
     onDeactivate: (e) => { "worklet"; scheduleOnRN(end, away.value || e.canceled); },
-    onTouchesDown: () => { "worklet"; pressed.value = withTiming(1, { duration: 90 }); },
+    // every press ends here, held or not (also when the tap wins)
+    onFinalize: () => { "worklet"; if (!held.value) scheduleOnRN(drop); held.value = false; },
+    onTouchesDown: () => { "worklet"; pressed.value = withTiming(1, { duration: 90 }); scheduleOnRN(warm); },
     onTouchesUp: () => { "worklet"; pressed.value = withTiming(0, { duration: 120 }); },
     onTouchesCancel: () => { "worklet"; pressed.value = withTiming(0, { duration: 120 }); },
   });
   const gesture = useCompetingGestures(hold, tap);
   const press = useAnimatedStyle(() => ({ transform: [{ scale: 1 - pressed.value * 0.06 }] }));
   const live = mode !== "idle";
+  // one buzz for "talk now": once the hold has registered and the recogniser hears, whichever comes last
+  const hearing = live && voice.listening && !voice.starting;
+  useEffect(() => { if (hearing) feel("listen"); }, [hearing]);
   return (
     <View style={s.addSlot}>
-      {live && <ListenCard cancel={mode === "cancel"} text={voice.text} levels={voice.levels} />}
+      {live && <ListenCard cancel={mode === "cancel"} starting={voice.starting} text={voice.text} levels={voice.levels} />}
       <View style={[s.ring, { backgroundColor: c.surface, borderColor: live ? c.accentStrong : c.mascot + "BF" }, live && { borderStyle: "dashed" }]} />
       <GestureDetector gesture={gesture}>
         <Animated.View
@@ -98,8 +112,11 @@ function AddButton({ onTap = () => router.push("/add"), onSpoken }: { onTap?: ()
   );
 }
 
-/** What is being heard, above the + while it is held: the words, how loud, and what HALO understands so far. */
-function ListenCard({ cancel, text, levels }: { cancel: boolean; text: string; levels: SharedValue<number[]> }) {
+/**
+ * What is being heard, above the + while it is held: the words, how loud, and what HALO understands so far.
+ * `starting`: the recogniser isn't hearing yet; the card says so, with no wave, until it is.
+ */
+function ListenCard({ cancel, starting, text, levels }: { cancel: boolean; starting: boolean; text: string; levels: SharedValue<number[]> }) {
   const { c } = useTheme();
   const { width } = useWindowDimensions();
   const w = Math.min(320, width - 32);
@@ -115,9 +132,9 @@ function ListenCard({ cancel, text, levels }: { cancel: boolean; text: string; l
   return (
     <View accessibilityLiveRegion="polite" style={[s.listen, { width, left: (68 - width) / 2, backgroundColor: c.surface, borderColor: c.flat ? c.lineStrong : c.line, opacity: cancel ? 0.82 : 1 }, !c.flat && s.listenShadow]}>
       <View style={s.listenTop}>
-        <Halo state="listening" size={30} />
-        <Text style={[s.listenTitle, { color: cancel ? c.ink2 : c.primaryPress }]}>{cancel ? copy.voice.release : copy.voice.listening}</Text>
-        {!cancel && <VoiceWave levels={levels} color={c.accentStrong} width={86} height={22} bar={2.5} gap={2.5} />}
+        <View style={s.listenHalo}><Halo state={starting || cancel ? "quiet" : "listening"} size={34} says="" /></View>
+        <Text style={[s.listenTitle, { color: cancel ? c.ink2 : starting ? c.ink2 : c.primaryPress }]}>{cancel ? copy.voice.release : starting ? copy.voice.getReady : copy.voice.listening}</Text>
+        {!cancel && !starting && <VoiceWave levels={levels} color={c.accentStrong} width={86} height={22} bar={2.5} gap={2.5} />}
       </View>
       <Text style={[s.listenText, { color: text ? c.ink : c.ink3, fontFamily: text ? "PlusJakartaSans_700Bold" : "PlusJakartaSans_500Medium" }]}>{text || copy.voice.hint}</Text>
       {!cancel && chips.length > 0 && (
@@ -127,7 +144,7 @@ function ListenCard({ cancel, text, levels }: { cancel: boolean; text: string; l
           ))}
         </View>
       )}
-      {!cancel && <Text style={[s.listenHint, { color: c.ink3 }]}>{copy.voice.howTo}</Text>}
+      {!cancel && <Text style={[s.listenHint, { color: c.ink3 }]}>{starting ? copy.voice.wait : copy.voice.howTo}</Text>}
     </View>
   );
 }
@@ -193,8 +210,10 @@ export function BottomBar({ state, emitter, navigateToTab }: BottomTabBarProps) 
     );
   };
 
+  // the opening: it rides up with Today's sheet
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: stage.drop.get() * sheetLeft(stage.slide.get()) }] }));
   return (
-    <View style={[s.bar, { height: h }]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
+    <Animated.View style={[s.bar, { height: h }, rise]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
       <Svg style={s.shape} width={w + 2 * BLEED} height={h + BLEED}>
         <Path d={cradlePath(w + 2 * BLEED, h + BLEED)} fill={c.surface} stroke={c.flat ? c.line : "none"} strokeWidth={1} />
       </Svg>
@@ -205,7 +224,7 @@ export function BottomBar({ state, emitter, navigateToTab }: BottomTabBarProps) 
         <View style={s.center}><AddButton /></View>
         {ORDER.slice(2).map(tab)}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -216,21 +235,22 @@ const s = StyleSheet.create({
   row: { flex: 1, flexDirection: "row", alignItems: "flex-end" },
   tab: { flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 4 },
   iconOn: { transform: [{ translateY: -1 }, { scale: 1.08 }] },
-  label: { fontSize: 11.5, lineHeight: 14 },
+  label: { fontSize: 11, lineHeight: 13 },
   shape: { position: "absolute", left: -BLEED, top: 0 },
   lesson: { flex: 2, minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 6 },
-  lessonTxt: { fontSize: 12.5, lineHeight: 16, fontFamily: "PlusJakartaSans_700Bold" },
+  lessonTxt: { fontSize: 12, lineHeight: 15, fontFamily: "PlusJakartaSans_700Bold" },
   center: { flex: 1, alignItems: "center", alignSelf: "flex-start" },
   addSlot: { width: 68, height: 68, marginTop: -10, alignItems: "center", justifyContent: "center" },
   ring: { position: "absolute", top: -6 + 6, width: 68, height: 68, borderRadius: 34, borderWidth: 2.5 },
   add: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
   listen: { position: "absolute", bottom: 84, padding: 14, paddingTop: 12, borderRadius: 20, borderWidth: 1, zIndex: 9 },
   listenTop: { flexDirection: "row", alignItems: "center", gap: 8 },
+  listenHalo: { marginLeft: 10, marginTop: 4 },   // room for the marks beside his head
   listenChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   listenChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 99 },
-  listenChipTxt: { fontSize: 12.5, lineHeight: 16, fontFamily: "PlusJakartaSans_700Bold", fontVariant: ["tabular-nums"] },
+  listenChipTxt: { fontSize: 12, lineHeight: 15, fontFamily: "PlusJakartaSans_700Bold", fontVariant: ["tabular-nums"] },
   listenShadow: { shadowColor: "#0E2A2E", shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 },
-  listenTitle: { flex: 1, fontSize: 13, lineHeight: 16, fontFamily: "PlusJakartaSans_800ExtraBold" },
+  listenTitle: { flex: 1, fontSize: 13.5, lineHeight: 17, fontFamily: "PlusJakartaSans_800ExtraBold" },
   listenText: { marginTop: 8, fontSize: 16, lineHeight: 22 },
   listenHint: { marginTop: 8, fontSize: 12, lineHeight: 16, fontFamily: "PlusJakartaSans_600SemiBold" },
   addShadow: { shadowColor: "#17797A", shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 8 }, elevation: 8 },

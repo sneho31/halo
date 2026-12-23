@@ -6,6 +6,8 @@
   Everything is in the ring's own 300 × 300 box; the component scales it to the screen.
 */
 
+import { slotsOf, type Occ, type Owner } from "../../engine/dayClash";
+
 export const BOX = 300;
 export const C = BOX / 2;
 /** the ring's centre line and half its thickness */
@@ -17,7 +19,7 @@ const DAY = 1440;
 const TAU = Math.PI * 2;
 
 export type End = "s" | "e";
-/** One block on the ring. Sleep wraps past midnight; a fixed time stays inside its day. */
+/** One block on the ring. Sleep is two times of the day; a fixed time that runs past midnight ends over 1440. */
 export interface DialItem { id: string; title: string; s: number; e: number; wraps: boolean }
 
 const f1 = (n: number) => Math.round(n * 10) / 10;
@@ -45,12 +47,6 @@ export function slots(s: number, e: number, into = new Set<number>()): Set<numbe
 export function arcPath(s: number, e: number, r = R, reverse = false): string {
   const [x1, y1] = pointAt(reverse ? e : s, r), [x2, y2] = pointAt(reverse ? s : e, r);
   return `M ${f1(x1)} ${f1(y1)} A ${r} ${r} 0 ${span(s, e) > DAY / 2 ? 1 : 0} ${reverse ? 0 : 1} ${f1(x2)} ${f1(y2)}`;
-}
-
-/** Labels on the lower half of the ring run the other way, so they are never upside down. */
-export function readsBackwards(s: number, e: number): boolean {
-  const mid = mod(s + span(s, e) / 2);
-  return mid > (DAY * 5) / 16 && mid < (DAY * 11) / 16;   // only the bottom; the sides read top to bottom like the hour labels
 }
 
 /** A block: a ring segment with rounded ends that stay inside its times (fully round when there is room). */
@@ -88,30 +84,20 @@ export function gripPaths(s: number, e: number): [string, string] {
   return [one(a1 + d, -1), one(a2 - d, 1)];
 }
 
-/** The tick ring outside the blocks, as one path: every 15 minutes, longer on the hour, gaps where the hour labels go. */
+/** The tick ring just inside the blocks, as one path: every 15 minutes, longer on the hour, gaps at midnight and noon for their labels. */
 export function ticksPath(): { minor: string; hour: string } {
   let minor = "", hour = "";
+  const r0 = R - HW - 4;
   for (let i = 0; i < DAY / STEP; i++) {
-    if ([0, 24, 48, 72].some((k) => Math.min(Math.abs(i - k), 96 - Math.abs(i - k)) <= 2)) continue;
-    const onHour = i % 4 === 0, [x1, y1] = pointAt(i * STEP, 141), [x2, y2] = pointAt(i * STEP, onHour ? 149 : 145);
+    const onHour = i % 4 === 0, [x1, y1] = pointAt(i * STEP, r0), [x2, y2] = pointAt(i * STEP, r0 - (onHour ? 8 : 4));
     const seg = `M ${f1(x1)} ${f1(y1)} L ${f1(x2)} ${f1(y2)} `;
     if (onHour) hour += seg; else minor += seg;
   }
   return { minor, hour };
 }
 
-/**
- * The path a name runs along, so its letters sit centred on radius r. Text stands on its path (Android ignores
- * vertical centring on a text path), so the path is moved by about a third of the font size: inward where the letters
- * point outward, outward on the flipped bottom half.
- */
-export function labelPath(s: number, e: number, r: number, fontSize: number, reverse: boolean): string {
-  const lift = fontSize * 0.36;
-  return arcPath(s, e, reverse ? r + lift : r - lift, reverse);
-}
-
-/** Where the four hour labels run, along the outer edge (font size 9). */
-export const HOUR_LABELS = [0, 360, 720, 1080].map((m) => ({ m, d: labelPath(m - 80, m + 80, 145, 9, m === 720) }));
+/** Midnight and noon, written inside the ticks (6 and 18 are left out: names sit beside the ring there). */
+export const HOUR_LABELS = [0, 720].map((m) => { const [x, y] = pointAt(m, R - HW - 22); return { m, x, y }; });
 
 /** The exact minute a point on the ring points at. */
 export function rawMinuteAt(x: number, y: number): number {
@@ -154,41 +140,154 @@ export function hitTest(x: number, y: number, items: DialItem[], handles: { item
   return inside[0] ? { kind: "block", id: inside[0].id } : null;
 }
 
-export interface Limits { /** slots taken by everything else */ blocked: Set<number>; min: number; max: number }
+export interface Limits { /** who holds each slot on the block's days and the days after them (the block itself left out) */ occ: Occ; min: number; max: number }
+
+/** Why a block can't be somewhere: something is there (and what), or it would be too short or too long. */
+export type Why = { ok: true } | { ok: false; hit: Owner | null };
+
+/** Where booked time is looked up for a block: sleep goes round the ring, a fixed time along its own day and into the next. */
+const cover = (it: DialItem, s: number, e: number) => (it.wraps ? slots(s, e) : new Set(slotsOf(s, e)));
 
 /** Could the block be here? Only the slots it newly covers must be free, so data that already overlapped can still shrink. */
-export function fits(it: DialItem, s: number, e: number, lim: Limits, was = slots(it.s, it.e)): boolean {
-  const len = span(s, e);
-  if (len < lim.min || len > lim.max) return false;
-  if (!it.wraps && (e === 0 ? DAY : e) <= s) return false;   // a fixed time never runs past midnight
-  for (const x of slots(s, e)) if (lim.blocked.has(x) && !was.has(x)) return false;
-  return true;
+export function fits(it: DialItem, s: number, e: number, lim: Limits, was = cover(it, it.s, it.e)): Why {
+  const len = it.wraps ? span(s, e) : e - s;
+  if (len < lim.min || len > lim.max) return { ok: false, hit: null };
+  for (const x of cover(it, s, e)) if (lim.occ[x]?.length && !was.has(x)) return { ok: false, hit: lim.occ[x][0] };
+  return { ok: true };
 }
 
 /**
  * Move one end of a block toward the minute a finger points at, one step at a time, stopping at the first step that
- * would not fit (another block, too short or too long, past midnight). `stopped` says it ran into something.
+ * would not fit (another block, too short or too long). `stopped` says it ran into something, and `hit` what that was
+ * (null for a length limit). An end that was typed in between two steps goes to the next one.
  */
-export function stepTo(it: DialItem, end: End, target: number, lim: Limits): { s: number; e: number; stopped: boolean } {
-  const was = slots(it.s, it.e);
-  let s = it.s, e = it.e;
-  const cur = end === "s" ? s : e;
-  const d = mod(target - cur + DAY / 2) - DAY / 2;   // the short way round
-  const step = d > 0 ? STEP : -STEP;
+export function stepTo(it: DialItem, end: End, target: number, lim: Limits): { s: number; e: number; stopped: boolean; hit: Owner | null } {
+  let was = cover(it, it.s, it.e), s = it.s, e = it.e;
+  const d = towards(end === "s" ? s : e, target);
+  const next = (m: number) => (d > 0 ? Math.floor(m / STEP) + 1 : Math.ceil(m / STEP) - 1) * STEP;
   for (let n = 0; n < Math.abs(d) / STEP; n++) {
-    const ns = end === "s" ? mod(s + step) : s, ne = end === "e" ? mod(e + step) : e;
-    if (!fits(it, ns, ne === 0 && !it.wraps ? DAY : ne, lim, was)) return { s, e, stopped: true };
-    s = ns; e = ne === 0 && !it.wraps ? DAY : ne;
+    let ns = end === "s" ? next(s) : s, ne = end === "e" ? next(e) : e, own = was;
+    if (it.wraps) { ns = mod(ns); ne = mod(ne); }
+    // a time belongs to the day it starts on: dragged over midnight, its start is late that day now, or early
+    else if (ns < 0 || ns >= DAY) { const by = ns < 0 ? DAY : -DAY; ns += by; ne += by; own = new Set(); }
+    const why = fits(it, ns, ne, lim, own);
+    if (!why.ok) return { s, e, stopped: true, hit: why.hit };
+    s = ns; e = ne; was = own;
   }
-  return { s, e, stopped: false };
+  return { s, e, stopped: false, hit: null };
 }
 
-/** The first free hour on a day at or after `from` (for a new fixed time), or null when the day is full. */
-export function firstFree(taken: Set<number>, from = 8 * 60, len = 60): { s: number; e: number } | null {
-  for (let s = from; s + len <= DAY; s += STEP) {
-    let ok = true;
-    for (const x of slots(s, s + len)) if (taken.has(x)) { ok = false; break; }
-    if (ok) return { s, e: s + len };
+/** What a drag (or a typed time) ran into, for the line under the dial. `want` is the time that was asked for. */
+export type DialNote =
+  | { kind: "stop"; hit: Owner; at: number; want?: Wanted }   // it goes no further than this
+  | { kind: "jump"; hit: Owner; at: number; want?: Wanted }   // the finger is on something; the block waits in the nearest gap
+  | { kind: "fill"; len: number; full: number }              // the gap was shorter than the block, so it fills the gap
+  | { kind: "none" };                                         // no free time at all on these days
+export interface Wanted { start: number; end: number }
+
+/**
+ * Move a whole fixed time so it follows the finger (`want` is where its start would be, `finger` the minute under the
+ * finger), keeping its length `full` from when it was grabbed:
+ *  - finger on free time: the block goes there, kept inside that free gap; a gap shorter than the block is filled
+ *    completely (and the full length comes back in a bigger gap);
+ *  - finger on something booked: the block goes to the free gap nearest the finger, so it jumps to the far side only
+ *    once the finger is past the middle.
+ * It always starts on its own day and may run on into the night after it.
+ */
+export function moveTo(it: DialItem, want: number, finger: number, occ: Occ, full: number): { s: number; e: number; note: DialNote | null } {
+  const n = DAY / STEP;
+  const free = (i: number) => i >= 0 && i < 2 * n && !occ[i].length;
+  const gapAt = (i: number) => { let a = i, z = i + 1; while (free(a - 1)) a--; while (free(z)) z++; return { a: a * STEP, z: z * STEP }; };
+  const starts = (i: number) => free(i) && gapAt(i).a < DAY;   // a gap the block can start in on its own day
+  const asked = { start: mod(want), end: mod(want) + full };
+  let w = asked.start;
+  // the slot under the finger, counted from the 0:00 of the block's day (a little before its start is still on it)
+  let at = Math.max(0, Math.floor((w + mod(finger - w + STEP) - STEP) / STEP)), side = 0, hit: Owner | null = null;
+  if (free(at) && !starts(at)) { at -= n; w -= DAY; }          // free only on the day after: the same hours of its own day
+  if (!free(at)) {
+    hit = occ[at][0];
+    // the nearest gap on either side of the finger; or at the other end of the day, since the ring goes on over midnight (that far only when it is an hour nearer)
+    let best = Infinity, found = -1, by = 0;
+    for (const [over, extra] of [[0, 0], [at < n ? n : -n, 4]]) for (let k = 0; k < n && k + extra < best; k++) {
+      const s = starts(at + over + k) ? 1 : starts(at + over - k) ? -1 : 0;
+      if (s) { best = k + extra; found = at + over + s * k; side = k ? s : 0; by = over; break; }
+    }
+    if (found < 0) return { s: it.s, e: it.e, note: { kind: "none" } };
+    at = found; w += by * STEP;
   }
-  return null;
+  const { a, z } = gapAt(at);
+  if (z - a < full) return { s: a, e: z, note: { kind: "fill", len: z - a, full } };
+  const last = Math.min(z - full, DAY - STEP);
+  // what is booked lies behind the finger: start right after it; it lies ahead: end right before it
+  const s = side > 0 ? a : side < 0 ? last : Math.max(a, Math.min(last, w));
+  if (hit) return { s, e: s + full, note: { kind: "jump", hit, at: s, want: asked } };
+  // the finger is on free time, but the block doesn't fit under it: something holds it back on one side
+  const wall = s < w && s === z - full ? occ[z / STEP]?.[0] : s > w ? occ[a / STEP - 1]?.[0] : undefined;
+  return { s, e: s + full, note: wall ? { kind: "stop", hit: wall, at: s < w ? z : a, want: asked } : null };
+}
+
+/* Names sit outside the ring, in a column on each side, joined to their block by a thin leader line. */
+
+/** room on each side of the ring's box for the names, and the visible box around it all (viewBox x, y, w, h). Sized
+    for a dial as wide as a phone (about 360 dp), where a unit is about 0.78 dp and a name is about 12 dp. */
+export const PAD = 82;
+export const VIEW = { x: -PAD, y: 8, w: BOX + PAD * 2, h: BOX - 16 };
+export const LABEL = { size: 15, line: 17.5, char: 9.2 };
+const COL = R + HW + 12;
+/** how many letters fit on a line in a side column */
+export const LABEL_ROOM = Math.floor((PAD + C - COL - 6) / LABEL.char);
+
+/**
+ * A name on at most two lines, split at spaces; too long ends in "…". "Gym · Tu Th" puts the days on a line of their
+ * own under the name.
+ */
+export function wrapLabel(text: string, room = LABEL_ROOM): string[] {
+  const cut = (x: string) => (x.length > room ? x.slice(0, room - 1).trimEnd() + "…" : x);
+  if (text.includes(" · ")) { const [name, rest] = text.split(" · "); return [...wrapLabel(name, room), cut(rest)]; }
+  const out = [""];
+  for (const w of text.split(" ")) {
+    const cur = out[out.length - 1];
+    if (!cur) out[out.length - 1] = w;
+    else if ((cur + " " + w).length <= room) out[out.length - 1] = cur + " " + w;
+    else out.push(w);
+  }
+  return (out.length > 2 ? [out[0], out.slice(1).join(" ")] : out).map(cut);
+}
+
+export interface PlacedLabel {
+  id: string;
+  lines: string[];
+  right: boolean;
+  /** text x (start on the right, end on the left) and the middle of its lines */
+  x: number;
+  y: number;
+  /** the leader: from the ring's edge, out a little, then across to the text */
+  leader: string;
+}
+
+/**
+ * Lay out names beside the ring: each goes on the side its block's middle is on, level with it, then names on the
+ * same side are nudged apart so none overlap, and kept inside the box.
+ */
+export function layoutLabels(list: { id: string; s: number; e: number; text: string }[]): PlacedLabel[] {
+  const top = VIEW.y + 2, bottom = VIEW.y + VIEW.h - 2;
+  const all = list.map((l) => {
+    const mid = l.s + span(l.s, l.e) / 2, a = angleOf(mid);
+    const [ex, ey] = pointAt(mid, R + HW + 2), [ax, ay] = pointAt(mid, R + HW + 8);
+    const lines = wrapLabel(l.text);
+    return { id: l.id, lines, right: Math.cos(a) >= -1e-9, ex, ey, ax, ay, y: ay, h: lines.length * LABEL.line + 5 };
+  });
+  for (const side of [true, false]) {
+    const col = all.filter((l) => l.right === side).sort((p, q) => p.y - q.y);
+    for (let i = 1; i < col.length; i++) { const gap = (col[i - 1].h + col[i].h) / 2; if (col[i].y - col[i - 1].y < gap) col[i].y = col[i - 1].y + gap; }
+    const over = col.length ? col[col.length - 1].y + col[col.length - 1].h / 2 - bottom : 0;
+    if (over > 0) for (const l of col) l.y -= over;
+    for (let i = col.length - 2; i >= 0; i--) { const gap = (col[i].h + col[i + 1].h) / 2; if (col[i + 1].y - col[i].y < gap) col[i].y = col[i + 1].y - gap; }
+    const under = col.length ? top - (col[0].y - col[0].h / 2) : 0;
+    if (under > 0) for (const l of col) l.y += under;
+  }
+  return all.map((l) => {
+    const x = l.right ? C + COL : C - COL, tip = x + (l.right ? -4 : 4);
+    return { id: l.id, lines: l.lines, right: l.right, x, y: l.y, leader: `M ${f1(l.ex)} ${f1(l.ey)} L ${f1(l.ax)} ${f1(l.ay)} L ${f1(tip)} ${f1(l.y)}` };
+  });
 }

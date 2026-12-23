@@ -1,6 +1,6 @@
 /* When the evening check-in card shows on Today. Pure, so it is easy to test. */
 import { corrected, isActive } from "../engine/planner";
-import { addDays, dayKey, dayOf, minutesOfDay, MIN } from "../engine/time";
+import { dayKey, dayOf, minutesOfDay, MIN } from "../engine/time";
 import type { PlanInput, Session, Task } from "../engine/types";
 import { toCheck } from "./service";
 
@@ -10,7 +10,7 @@ export function checkInDue(input: PlanInput, now: number, checkinAt: number, che
   if (checkedIn === dayKey(today)) return false;
   // minutes since this day began; after midnight a late sleeper's evening goes on
   const since = (now - today) / MIN;
-  const from = checkinAt - 90 + (checkinAt < input.profile.wake ? 1440 : 0);
+  const from = checkinAt + (checkinAt < input.profile.wake ? 1440 : 0);
   return since >= from && since < 1440 + input.profile.sleep && toCheck(input, now).length > 0 && minutesOfDay(now) >= 0;
 }
 

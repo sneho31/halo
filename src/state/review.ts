@@ -52,7 +52,7 @@ export function weekReview(tasks: Task[], sessions: Session[], weekStart: number
     next: {
       sessions: coming.length,
       minutes: coming.reduce((a, s) => a + (s.end - s.start) / MIN, 0),
-      due: tasks.filter((t) => !t.done && t.deadline > to && t.deadline <= addDays(to, 7)).sort((a, b) => a.deadline - b.deadline),
+      due: tasks.filter((t) => !t.done && !t.open && t.deadline > to && t.deadline <= addDays(to, 7)).sort((a, b) => a.deadline - b.deadline),
     },
   };
 }

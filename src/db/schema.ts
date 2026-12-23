@@ -1,6 +1,7 @@
 /*
   HALO's local database (SQLite). The phone holds the main copy of all data.
   Times are epoch milliseconds (UTC by nature); "minutes of day" fields are local clock minutes (0–1440).
+  A time belongs to the day it starts on, so an end may be past 1440: 9 PM to 1 AM is 1260–1500.
   Lists (weekdays, assumed fields, reason details) are stored as JSON text.
   Any change here needs a new step in migrations.ts.
 */
@@ -56,6 +57,8 @@ export const tasks = sqliteTable("tasks", {
   status: text("status").$type<"open" | "done">().notNull().default("open"),
   progressMin: integer("progress_min").notNull().default(0),
   learnedFactor: real("learned_factor"),
+  openEnded: integer("open_ended", { mode: "boolean" }).notNull().default(false),   // "No deadline"
+  marginMin: integer("margin_min"),   // the margin the user chose (0 = none); null = HALO's usual one
   ...stamps,
 }, (t) => [index("tasks_deadline").on(t.deadlineAt)]);
 

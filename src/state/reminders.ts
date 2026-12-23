@@ -9,7 +9,7 @@ import { addDays, dayKey, dayOf, fmtDur, fmtTime, MIN, minutesOfDay } from "../e
 import type { PlanInput, Profile } from "../engine/types";
 
 /** Minutes before a session that its reminder comes. */
-export const LEAD_MIN = 5;
+export const LEAD_MIN = 10;
 /** Only the next few days are scheduled; every change schedules them again, so they never go stale. */
 export const WINDOW_DAYS = 3;
 /** Never more than this many at once (iOS keeps at most 64). */

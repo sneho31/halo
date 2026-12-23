@@ -2,14 +2,20 @@
   "expo": {
     "name": "HALO",
     "slug": "halo",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "halo",
     "userInterfaceStyle": "automatic",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/8cd4ad8a-5b05-4596-9b7c-230fc84dfe75"
+    },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#12393E",
+        "backgroundColor": "#123F44",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -28,7 +34,11 @@
         {
           "backgroundColor": "#12393E",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200
+          "imageWidth": 200,
+          "dark": {
+            "backgroundColor": "#12302F",
+            "image": "./assets/images/splash-icon.png"
+          }
         }
       ],
       "expo-sqlite",
@@ -38,11 +48,13 @@
           "android": {
             "buildArchs": [
               "arm64-v8a"
-            ]
+            ],
+            "enableMinifyInReleaseBuilds": false
           }
         }
       ],
       "llama.rn",
+      "./plugins/backup-rules",
       [
         "expo-audio",
         {
@@ -51,7 +63,13 @@
           "enableBackgroundPlayback": false
         }
       ],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#17797A"
+        }
+      ],
       [
         "expo-speech-recognition",
         {

@@ -1,4 +1,4 @@
-import { fixSleep, fixWorkEnd, fixWorkStart, previousStep, startStep } from "../steps";
+import { fixSleep, previousStep, startStep } from "../steps";
 
 test("a new user starts at hello; someone with tasks skips the first run", () => {
   expect(startStep(undefined, false)).toBe("hello");
@@ -36,13 +36,6 @@ test("bedtime goes past midnight; a night that is too short or too long is corre
     expect(len).toBeGreaterThanOrEqual(180);
     expect(len).toBeLessThanOrEqual(840);
   }
-});
-
-test("work times stay in range and at least an hour long", () => {
-  expect(fixWorkStart(0, 1020)).toBe(300);
-  expect(fixWorkStart(13 * 60, 12 * 60)).toBe(11 * 60);
-  expect(fixWorkEnd(23 * 60, 540)).toBe(22 * 60);
-  expect(fixWorkEnd(60, 13 * 60)).toBe(14 * 60);
 });
 
 test("the reminder question comes last, and back goes to the third question", () => {

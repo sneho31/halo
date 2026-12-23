@@ -6,7 +6,7 @@
 import type { Part } from "../ai/commands";
 import { getOverrides, loadPlanInput, setOverrides } from "../db/repo";
 import type { HaloDb } from "../db/types";
-import { busyIntervalsFor, dayCapacity, diffPlans, FREEZE_MIN, isActive, moveSlots, planAll, unpinInside, type Slot } from "../engine/planner";
+import { busyIntervalsFor, dayCapacity, diffPlans, FREEZE_MIN, isActive, moveSlots, ownShort, planAll, unpinInside, type Slot } from "../engine/planner";
 import { addDays, dayKey, MIN, minutesOfDay, startOfDay, weekday } from "../engine/time";
 import type { Commitment, Move, PlanInput, Session } from "../engine/types";
 import { addCommitment, moveSessionTo, newCommitmentId, type AddResult } from "./service";
@@ -37,7 +37,7 @@ export function previewBlock(input: PlanInput, c: Commitment, useNextFree: boole
   const overrides = rest != null ? { ...input.overrides, [dayKey(rest)]: input.profile.dailyLimit } : input.overrides;
   const busy = busyIntervalsFor(c, input.now);
   const r = planAll({ ...input, overrides, commitments: [...input.commitments, c], sessions: unpinInside(input.sessions, busy) }, { keepExisting: true });
-  return { moves: diffPlans(input.sessions, r.sessions, input.tasks, input.now, busy), restDay: rest, unplaced: Object.values(r.unplaced).reduce((a, b) => a + b, 0) };
+  return { moves: diffPlans(input.sessions, r.sessions, input.tasks, input.now, busy), restDay: rest, unplaced: input.tasks.reduce((a, t) => a + (t.done || t.open ? 0 : ownShort(t, r.sessions)), 0) };
 }
 
 /** Make the time busy (the user already saw the preview, so it's applied). */

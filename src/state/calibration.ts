@@ -38,6 +38,9 @@ export function addToBook(book: CalBook, t: Task, ratio: number): CalBook {
   return { ...book, [t.type]: [...list, { id: t.id, r: ratio }].slice(-CAL_KEEP) };
 }
 
+/** How many finished tasks the timer measured, across all types. */
+export const timedCount = (book: CalBook): number => Object.values(book).reduce((a, l) => a + (l?.length ?? 0), 0);
+
 export const readBook = (db: HaloDb): CalBook => {
   try { return JSON.parse(getMeta(db, "calibration") ?? "{}") as CalBook; } catch { return {}; }
 };

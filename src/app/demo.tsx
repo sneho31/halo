@@ -1,10 +1,14 @@
-import { Redirect, router } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { BellRing, BrainCircuit, ClipboardCheck, CalendarClock, CalendarPlus, Clock, Palette, RotateCcw, Sparkles, TriangleAlert, X } from "lucide-react-native";
-import { useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useShallow } from "zustand/react/shallow";
-import { addDays, atMinutes, fmtDur, fmtLong, fmtTime, MIN, startOfDay } from "../engine/time";
+import { addDays, atMinutes, fmtClock, fmtDur, fmtLong, fmtTime, MIN, startOfDay } from "../engine/time";
 import { clockOffset } from "../state/clock";
+import { demoAddEvent } from "../calendar/demo";
+import { getDb } from "../db/client";
+import { getMeta, setMeta } from "../db/repo";
+import { isActive } from "../engine/planner";
 import { DEMO_TOOLS } from "../state/demo";
 import { testReminders } from "../state/notify";
 import { planReminders } from "../state/reminders";
@@ -27,10 +31,20 @@ export default function DemoRoute() {
 
 function DemoTools() {
   const { c, mode, setMode } = useTheme();
-  const st = usePlan(useShallow((s) => ({ now: s.now, tasks: s.tasks.length, prefs: s.prefs })));
-  const { travel, demoWeek, demoMeeting, demoReset, setPref } = usePlan.getState();
+  const st = usePlan(useShallow((s) => ({ now: s.now, tasks: s.tasks.length, prefs: s.prefs, cal: s.cal })));
+  const { travel, demoWeek, demoMeeting, demoReset, demoFresh, setPref } = usePlan.getState();
   const [note, setNote] = useState<string | null>(null);
+  // halo://demo?fresh=1 (npm run demo): a ready demo phone in one step, then straight to Today
+  const { fresh } = useLocalSearchParams<{ fresh?: string }>();
+  const ran = useRef(false);
+  useEffect(() => {
+    if (fresh !== "1" || ran.current) return;
+    ran.current = true;
+    demoFresh();
+    router.replace("/today");
+  }, [fresh, demoFresh]);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmFresh, setConfirmFresh] = useState(false);
   const off = clockOffset();
   const now = st.now;
   const today = startOfDay(now);
@@ -80,8 +94,8 @@ function DemoTools() {
           <Pill onPress={() => go(now + 60 * MIN, "Moved forward 1 hour.")}>+1 hour</Pill>
           <Pill onPress={() => go(now + 3 * 60 * MIN, "Moved forward 3 hours.")}>+3 hours</Pill>
           <Pill onPress={() => go(addDays(now, 1), "Moved forward 1 day.")}>+1 day</Pill>
-          <Pill onPress={() => go(atMinutes(today, 18 * 60 + 42), "Jumped to this evening, 18:42.")}>This evening</Pill>
-          <Pill onPress={() => go(atMinutes(addDays(today, 1), 8 * 60), "Jumped to tomorrow, 8:00.")}>Tomorrow 8:00</Pill>
+          <Pill onPress={() => go(atMinutes(today, 18 * 60 + 42), `Jumped to this evening, ${fmtClock(18 * 60 + 42)}.`)}>This evening</Pill>
+          <Pill onPress={() => go(atMinutes(addDays(today, 1), 8 * 60), `Jumped to tomorrow, ${fmtClock(8 * 60)}.`)}>Tomorrow {fmtClock(8 * 60)}</Pill>
           <Pill pressed={off === 0} onPress={() => go(null, "Back to the real time.")}>Real time</Pill>
         </View>
         <View style={{ height: space[3] }} />
@@ -96,8 +110,13 @@ function DemoTools() {
 
       <SectionTitle>Situations</SectionTitle>
       <SettingsCard>
-        <Action icon={Sparkles} title="A busy week" sub="Twelve tasks, gym, a class and a meeting"
-          onPress={() => { demoWeek(); setNote("Sample week added."); }} />
+        <Action icon={Sparkles} title={confirmFresh ? "Tap again to replace your tasks" : "A busy week"}
+          sub={st.tasks ? "Clears tasks and fixed times (settings stay), then adds the sample week" : "Twelve tasks, gym, a class and a meeting"}
+          onPress={() => {
+            if (!st.tasks) { demoWeek(); setNote("Sample week added."); return; }
+            if (!confirmFresh) { setConfirmFresh(true); return; }
+            demoFresh(); setConfirmFresh(false); setNote("Fresh sample week added.");
+          }} />
         <Action icon={CalendarPlus} title="A meeting appears" sub="A 1-hour meeting lands on your next session"
           onPress={() => {
             const r = demoMeeting();
@@ -105,6 +124,23 @@ function DemoTools() {
               ? `Team meeting added. ${r.moved.length} session${r.moved.length === 1 ? "" : "s"} moved: ${r.moved.map((m) => `${m.title} ${fmtTime(m.from)} → ${m.to ? fmtTime(m.to) : "no room"}`).join("; ")}.`
               : "Team meeting added. Nothing had to move.");
           }} />
+        {!st.cal.connected ? (
+          <Action icon={CalendarClock} title="Demo calendar" sub="Connect made-up events (meetings, a birthday, a long offsite), no Google account"
+            onPress={() => {
+              void usePlan.getState().calStart(true).then((e) => { if (e) setNote(`Couldn't start the demo calendar (${e}).`); else router.push("/calendar/connect"); });
+            }} />
+        ) : st.cal.demo ? (
+          <Action icon={CalendarClock} title="A calendar invite appears" sub="A 1-hour meeting lands on your next session in the demo calendar"
+            onPress={() => {
+              const s = usePlan.getState();
+              const next = s.sessions.filter((x) => isActive(x) && x.start > s.now).sort((a, b) => a.start - b.start)[0];
+              if (!next) { setNote("No session coming up to clash with. Add a task first."); return; }
+              const db = getDb();
+              const ok = demoAddEvent({ read: () => getMeta(db, "calDemo"), write: (v) => setMeta(db, "calDemo", v) }, next.start, next.start + 60 * MIN, "Design sync");
+              if (!ok) { setNote("The demo calendar isn't connected."); return; }
+              void s.calSync(true).then(() => setNote(`"Design sync" added at ${fmtTime(next.start)}. HALO re-planned around it.`));
+            }} />
+        ) : null}
         <Action icon={TriangleAlert} title="A task that won't fit" sub="20 hours due tomorrow"
           onPress={() => router.push({ pathname: "/add", params: { prefill: "Write the thesis by tomorrow, 20 hours" } })} />
         <Action icon={ClipboardCheck} title="Evening check-in" sub="Open the check-in now, for today's sessions so far" onPress={() => router.push("/checkin")} />
@@ -134,7 +170,7 @@ function DemoTools() {
         </SettingRow>
         <SettingRow title="Clock" stack last>
           <Segmented label="Clock" value={st.prefs.clock} onChange={(v) => setPref("clock", v)}
-            options={[{ id: "24h", label: "24-hour" }, { id: "12h", label: "12-hour" }]} />
+            options={[{ id: "12h", label: "12-hour" }, { id: "24h", label: "24-hour" }]} />
         </SettingRow>
       </SettingsCard>
 
@@ -159,22 +195,22 @@ function DemoTools() {
 const s = StyleSheet.create({
   wrap: { paddingHorizontal: space.screen, paddingTop: space[6], paddingBottom: space[10], gap: space[3] },
   head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
-  title: { fontSize: 22, lineHeight: 28, fontFamily: "PlusJakartaSans_800ExtraBold" },
-  sub: { fontSize: 12.5, lineHeight: 17, fontFamily: "PlusJakartaSans_500Medium", marginTop: 2 },
+  title: { fontSize: 24, lineHeight: 30, fontFamily: "PlusJakartaSans_800ExtraBold" },
+  sub: { fontSize: 12, lineHeight: 16, fontFamily: "PlusJakartaSans_500Medium", marginTop: 2 },
   close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -10, marginTop: -10 },
   note: { padding: space[3], borderRadius: radius.md },
   noteTxt: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_600SemiBold" },
   clock: { paddingTop: space[4], paddingBottom: space[3], gap: 2 },
   clockBig: { fontSize: 34, lineHeight: 40, fontFamily: "PlusJakartaSans_800ExtraBold", fontVariant: ["tabular-nums"] },
-  clockDay: { fontSize: 14, fontFamily: "PlusJakartaSans_600SemiBold" },
+  clockDay: { fontSize: 13.5, fontFamily: "PlusJakartaSans_600SemiBold" },
   badge: { alignSelf: "flex-start", marginTop: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  badgeTxt: { fontSize: 12.5, fontFamily: "PlusJakartaSans_700Bold" },
+  badgeTxt: { fontSize: 12, fontFamily: "PlusJakartaSans_700Bold" },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   action: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1 },
   actionIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  actionTitle: { fontSize: 15.5, fontFamily: "PlusJakartaSans_700Bold" },
-  actionSub: { fontSize: 13, lineHeight: 18, fontFamily: "PlusJakartaSans_500Medium" },
+  actionTitle: { fontSize: 15, fontFamily: "PlusJakartaSans_700Bold" },
+  actionSub: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
   later: { gap: 8, paddingHorizontal: 4 },
   laterRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  laterTxt: { flexShrink: 1, fontSize: 13, lineHeight: 18, fontFamily: "PlusJakartaSans_500Medium" },
+  laterTxt: { flexShrink: 1, fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
 });

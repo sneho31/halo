@@ -9,7 +9,7 @@ const now = atMinutes(mon, 9 * 60);
 const ALL = ["sleep", "work", "chronotype", "dailyLimit", "restDays"];
 const prof = (x: Partial<Profile> = {}): Profile => ({ wake: 420, sleep: 1380, workDays: [], workStart: 540, workEnd: 1020, dailyLimit: 240, restDays: [0], reservePct: 0.3, chronotype: null, assumed: ALL, ...x });
 function plan(days: number, estimate: number, profile = prof(), startAt = now): PlanInput {
-  const t: Task = { id: "t", title: "t", source: "", deadline: atMinutes(addDays(mon, days), 1439), estimate, effortSource: "words", type: "focus", priority: "normal", createdAt: now, doneMin: 0 };
+  const t: Task = { id: "t", title: "t", source: "", deadline: atMinutes(addDays(mon, days), 1439), estimate, effortSource: "words", type: "focus", createdAt: now, doneMin: 0 };
   const inp: PlanInput = { now: startAt, profile, commitments: [], overrides: {}, tasks: [t], sessions: [] };
   return { ...inp, sessions: planAll(inp, { keepExisting: false }).sessions };
 }
@@ -52,10 +52,16 @@ test("a new day confirms one guess, most important first; never on the first day
   expect(askOnNewDay(prof(), now, undefined, true, none)).toBeNull();
   expect(askOnNewDay(prof(), now, dayKey(mon), true, none)).toBeNull();      // same day
   expect(askOnNewDay(prof(), now, "2026-11-29", false, none)).toBeNull();    // nothing planned
-  expect(askOnNewDay(prof(), now, "2026-11-29", true, none)).toMatchObject({ id: "sleep", text: "I guessed you sleep from 23:00 to 7:00. Is that right?" });
+  expect(askOnNewDay(prof(), now, "2026-11-29", true, none)).toMatchObject({ id: "sleep", text: "I guessed you sleep from 11:00\u00a0PM to 7:00\u00a0AM. Is that right?" });
   expect(askOnNewDay(prof(), now, "2026-11-29", true, new Set<AskId>(["sleep"]))!.id).toBe("work");
   expect(askOnNewDay(prof(), now, "2026-11-29", true, new Set<AskId>(["sleep", "work"]))!.id).toBe("chronotype");
   expect(askOnNewDay(prof(), now, "2026-11-29", true, new Set<AskId>(["sleep", "work", "chronotype"]))).toBeNull();
+});
+
+test("work is a real question, because it is never guessed: add the hours, or say there are none", () => {
+  const q = askOnNewDay(prof(), now, "2026-11-29", true, new Set<AskId>(["sleep"]))!;
+  expect(q).toMatchObject({ id: "work", text: "Do you have fixed work or study hours? I'll plan around them." });
+  expect(q.options).toEqual([{ label: "Add my hours", open: "/fixed?title=Work" }, { label: "No fixed hours", confirms: true }]);
 });
 
 test("a late sleeper's day has not started yet at 1:00", () => {

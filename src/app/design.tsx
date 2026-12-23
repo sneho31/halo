@@ -32,6 +32,10 @@ const STATES: { id: HaloState; use: string }[] = [
   { id: "quiet", use: "Resting in the header" },
   { id: "listening", use: "While you speak a task" },
   { id: "thinking", use: "While the plan is built" },
+  { id: "puzzled", use: "He didn't understand what you said or typed" },
+  { id: "worried", use: "A deadline is at risk" },
+  { id: "focus", use: "During a focus session" },
+  { id: "pause", use: "The break between focus rounds" },
 ];
 
 const BRAND = [
@@ -76,7 +80,7 @@ function Design() {
   const { c, mode, setMode } = useTheme();
   const [face, setFace] = useState<HaloState>("hello");
   const [pick, setPick] = useState("Tomorrow");
-  const [voice, setVoice] = useState<"chatty" | "quiet" | "off">("quiet");
+  const [look, setLook] = useState<"light" | "dark" | "black">("light");
   const [n, setN] = useState(3);
   const [pct, setPct] = useState(60);
   const use = STATES.find((x) => x.id === face)!.use;
@@ -189,7 +193,7 @@ function Design() {
         </Spec>
         <Spec title="Quick picks and choices" note="Pills for one-tap answers; segments for modes">
           <View style={s.wrapRow}>{["Today", "Tomorrow", "This week", "No deadline"].map((p) => <Pill key={p} pressed={p === pick} onPress={() => setPick(p)}>{p}</Pill>)}</View>
-          <Segmented label="HALO's voice" value={voice} onChange={setVoice} options={[{ id: "chatty", label: "Chatty" }, { id: "quiet", label: "Quiet" }, { id: "off", label: "Off" }]} />
+          <Segmented label="Mode" value={look} onChange={setLook} options={[{ id: "light", label: "Light" }, { id: "dark", label: "Dark" }, { id: "black", label: "Pitch black" }]} />
         </Spec>
         <Spec title="Status" note="Never red or green; always a word and an icon">
           <View style={s.wrapRow}><Badge status="ontrack" /><Badge status="risk" /><Badge status="full" /><Badge status="risk" label="Needs a look" /></View>
@@ -234,8 +238,8 @@ function Spec({ title, note, children, last }: { title: string; note?: string; c
 const s = StyleSheet.create({
   wrap: { paddingHorizontal: space.screen, paddingTop: space[6], paddingBottom: space[10], gap: space[3] },
   head: { flexDirection: "row", alignItems: "flex-start", gap: space[2] },
-  title: { fontSize: 22, lineHeight: 28, fontFamily: "PlusJakartaSans_800ExtraBold" },
-  sub: { fontSize: 13, lineHeight: 18, fontFamily: "PlusJakartaSans_500Medium", marginTop: 2 },
+  title: { fontSize: 24, lineHeight: 30, fontFamily: "PlusJakartaSans_800ExtraBold" },
+  sub: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium", marginTop: 2 },
   close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -10, marginTop: -10 },
   mascot: { alignItems: "center", gap: 4, paddingTop: space[4] },
   faces: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6, paddingVertical: space[3] },
@@ -243,17 +247,17 @@ const s = StyleSheet.create({
   rules: { textAlign: "center", paddingBottom: space[4] },
   palette: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   swatch: { width: "31.5%", minHeight: 84, padding: 10, borderRadius: radius.md, borderWidth: 1, justifyContent: "flex-end" },
-  swName: { fontSize: 13, fontFamily: "PlusJakartaSans_700Bold" },
-  swHex: { fontSize: 11.5, fontFamily: "PlusJakartaSans_600SemiBold", opacity: 0.85 },
+  swName: { fontSize: 13.5, fontFamily: "PlusJakartaSans_700Bold" },
+  swHex: { fontSize: 11, fontFamily: "PlusJakartaSans_600SemiBold", opacity: 0.85 },
   swUse: { fontSize: 11, lineHeight: 14, fontFamily: "PlusJakartaSans_500Medium", opacity: 0.85 },
   pair: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingVertical: 6 },
   sample: { width: 40, height: 32, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   sampleTxt: { fontSize: 15, fontFamily: "PlusJakartaSans_800ExtraBold" },
-  ratio: { fontSize: 13, fontFamily: "PlusJakartaSans_700Bold", fontVariant: ["tabular-nums"] },
+  ratio: { fontSize: 13.5, fontFamily: "PlusJakartaSans_700Bold", fontVariant: ["tabular-nums"] },
   typeRow: { paddingVertical: space[3], gap: 2 },
-  typeMeta: { fontSize: 11.5, fontFamily: "PlusJakartaSans_600SemiBold" },
+  typeMeta: { fontSize: 11, fontFamily: "PlusJakartaSans_600SemiBold" },
   spec: { paddingVertical: space[4] },
-  note: { fontSize: 12.5, lineHeight: 17, fontFamily: "PlusJakartaSans_500Medium", marginTop: 2 },
+  note: { fontSize: 12, lineHeight: 16, fontFamily: "PlusJakartaSans_500Medium", marginTop: 2 },
   spaceRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 16 },
   spaceN: { width: 24, fontSize: 12, fontFamily: "PlusJakartaSans_600SemiBold", fontVariant: ["tabular-nums"] },
   radii: { flexDirection: "row", justifyContent: "space-between" },

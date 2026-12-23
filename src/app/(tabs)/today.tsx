@@ -4,10 +4,11 @@ import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useShallow } from "zustand/react/shallow";
 import * as copy from "../../copy";
-import { fmtDur, fmtLong, MIN, planDay } from "../../engine/time";
+import { addDays, fmtDur, fmtLong, MIN, planDay } from "../../engine/time";
+import { stripEvents } from "../../calendar/rules";
+import { CalendarCards, CalStrip } from "../../ui/calendar/parts";
 import { planInputOf, usePlan } from "../../state/store";
 import { checkInDue } from "../../state/checkin";
-import { DEMO_TOOLS } from "../../state/demo";
 import { clock } from "../../engine/focus";
 import { runState, type FocusRun } from "../../engine/focusRun";
 import { useClock } from "../../ui/useClock";
@@ -15,24 +16,22 @@ import type { NowLive } from "../../ui/today/NowCard";
 import type { Session } from "../../engine/types";
 import { emptyToday } from "../../state/voice";
 import { Badge } from "../../ui/Badge";
+import { Button } from "../../ui/Button";
 import { taskStatus } from "../../ui/TaskCard";
 import { Screen, ScreenTitle } from "../../ui/Screen";
 import { useTheme } from "../../ui/ThemeProvider";
+import { withClock } from "../../ui/withClock";
 import { radius, space } from "../../ui/theme";
 import { buildDay, nextLabel, nextUp, statusLine } from "../../ui/today/model";
 import { NowCard } from "../../ui/today/NowCard";
-import { Timeline } from "../../ui/today/Timeline";
+import { openTask, Timeline } from "../../ui/today/Timeline";
 
 /** The clock format is part of the screen's identity: switching 12/24-hour re-draws every time on it.
     (Times are formatted outside React, so the compiler's caching can't see the setting change.) */
-export default function TodayRoute() {
-  const clock = usePlan((st) => st.prefs.clock);
-  return <Today key={clock} />;
-}
 
 function Today() {
   const { c } = useTheme();
-  const plan = usePlan(useShallow((s) => ({ now: s.now, profile: s.profile, tasks: s.tasks, sessions: s.sessions, commitments: s.commitments })));
+  const plan = usePlan(useShallow((s) => ({ now: s.now, profile: s.profile, tasks: s.tasks, sessions: s.sessions, commitments: s.commitments, calBlocks: s.calBlocks })));
   const input = useMemo(() => planInputOf(plan), [plan]);
   const { now } = plan;
   const up = nextUp(plan.sessions, now);
@@ -43,19 +42,22 @@ function Today() {
   const parts = useMemo(() => (input ? buildDay(input, now) : []), [input, now]);
   const hasTasks = plan.tasks.length > 0;
   const label = up ? nextLabel(up, now) : "";
-  const { run, cfg } = usePlan(useShallow((st) => ({ run: st.focusRun, cfg: st.prefs.focus })));
+  const run = usePlan((st) => st.focusRun);
   const mine = !!up && run?.sessionId === up.id;
   const clockNow = useClock(1000, mine || up?.state === "started");
   const { live, liveLabel } = liveOf(up, mine ? run : null, clockNow);
   const prefs = usePlan(useShallow((st) => ({ checkinAt: st.prefs.checkinAt, checkedIn: st.prefs.checkedIn })));
   const checkDue = !!input && checkInDue(input, now, prefs.checkinAt, prefs.checkedIn);
+  const cal = usePlan(useShallow((st) => ({ s: st.cal, events: st.calEvents, choices: st.calChoices })));
+  const today = planDay(now);
+  const strip = useMemo(() => (cal.s.connected ? stripEvents(cal.events, cal.s, cal.choices, today, addDays(today, 1)) : []), [cal, today]);
 
   const header = (
     <View>
-      <ScreenTitle onHero kicker={fmtLong(planDay(now))} title={copy.tabs.today} face onFaceLongPress={DEMO_TOOLS ? () => router.push("/demo") : undefined} />
+      <ScreenTitle onHero kicker={fmtLong(planDay(now))} title={copy.tabs.today} face onFaceLongPress={() => router.push("/history")} />
       {hasTasks && (
         <View style={[s.status, { borderBottomColor: "rgba(255,255,255,0.12)" }]}>
-          <Text style={[s.statusTxt, { color: c.onHero2 }]} numberOfLines={1}>
+          <Text style={[s.statusTxt, { color: c.onHero2 }]} numberOfLines={2}>
             {status.count
               ? <><Text style={s.statusStrong}>{status.count} session{status.count === 1 ? "" : "s"} left</Text> · {fmtDur(status.minutes)}</>
               : <Text style={s.statusStrong}>{copy.today.nothingLeft}</Text>}
@@ -69,7 +71,7 @@ function Today() {
         </View>
       )}
       {up && upTask ? (
-        <NowCard session={up} task={upTask} label={liveLabel ?? label} live={live} cfg={cfg}
+        <NowCard session={up} task={upTask} label={liveLabel ?? label} live={live} onOpen={() => openTask(upTask.id, up.id)}
           onStart={() => { usePlan.getState().startFocus(up.id); router.push("/focus"); }}
           onDone={() => usePlan.getState().finishSession(up.id, true)} onMove={() => router.push({ pathname: "/move/[id]", params: { id: up.id } })} />
       ) : (
@@ -86,14 +88,14 @@ function Today() {
 
   const minibar = up && upTask ? (
     <View style={s.mini}>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={s.miniTitle} numberOfLines={1}>{upTask.title}</Text>
-        <Text style={[s.miniSub, { color: c.onHero2 }]} numberOfLines={1}>{label === "Now" ? (live?.paused ? copy.today.focusPaused : copy.today.focusingNow) : label.replace("Next · ", "")}</Text>
-      </View>
+      <Pressable accessibilityRole="button" hitSlop={{ top: 10, bottom: 10 }} onPress={() => openTask(upTask.id, up.id)} style={({ pressed }) => [s.miniName, pressed && { opacity: 0.7 }]}>
+        <Text style={s.miniTitle} numberOfLines={1} maxFontSizeMultiplier={MINI_MAX}>{upTask.title}</Text>
+        <Text style={[s.miniSub, { color: c.onHero2 }]} numberOfLines={1} maxFontSizeMultiplier={MINI_MAX}>{label === "Now" ? (live?.paused ? copy.today.focusPaused : copy.today.focusingNow) : label.replace("Next · ", "")}</Text>
+      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`${label === "Now" ? "Open" : "Start"} ${upTask.title}`} hitSlop={{ top: 5, bottom: 5 }}
         onPress={() => { if (usePlan.getState().focusRun?.sessionId !== up.id) usePlan.getState().startFocus(up.id); router.push("/focus"); }} style={s.miniBtn}>
         <Play size={14} color="#0E2A2E" fill="#0E2A2E" />
-        <Text style={s.miniBtnTxt}>{label === "Now" ? "Open" : "Start"}</Text>
+        <Text style={s.miniBtnTxt} maxFontSizeMultiplier={MINI_MAX}>{label === "Now" ? "Open" : "Start"}</Text>
       </Pressable>
     </View>
   ) : undefined;
@@ -106,15 +108,18 @@ function Today() {
             <Text style={[s.checkTitle, { color: c.ink }]}>{copy.checkIn.title}</Text>
             <Text style={[s.checkSub, { color: c.ink2 }]}>{copy.checkIn.card}</Text>
           </View>
-          <Pressable accessibilityRole="button" onPress={() => router.push("/checkin")} style={({ pressed }) => [s.checkBtn, { backgroundColor: pressed ? c.primaryPress : c.primary }]}>
-            <Text style={[s.checkBtnTxt, { color: c.onPrimary }]}>{copy.checkIn.open}</Text>
-          </Pressable>
+          <Button onPress={() => router.push("/checkin")}>{copy.checkIn.open}</Button>
         </View>
       )}
-      {hasTasks ? <Timeline parts={parts} now={now} /> : <Text style={[s.placeholder, { color: c.ink2 }]}>{copy.today.planAppears}</Text>}
+      <CalendarCards />
+      <CalStrip items={strip} />
+      {hasTasks || cal.s.connected ? <Timeline parts={parts} now={now} /> : <Text style={[s.placeholder, { color: c.ink2 }]}>{copy.today.planAppears}</Text>}
     </Screen>
   );
 }
+
+/** the slim bar keeps its 56 dp height: its text grows with the phone's text size, up to this much */
+const MINI_MAX = 1.3;
 
 const s = StyleSheet.create({
   status: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space[2], paddingTop: 2, paddingBottom: space[4], marginBottom: space[4], borderBottomWidth: 1 },
@@ -122,20 +127,19 @@ const s = StyleSheet.create({
   statusStrong: { color: "#FFFFFF", fontFamily: "PlusJakartaSans_700Bold" },
   empty: { gap: 14, paddingTop: 4, paddingBottom: 2 },
   emptyTxt: { fontSize: 16, lineHeight: 23, fontFamily: "PlusJakartaSans_600SemiBold" },
-  go: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, minHeight: 54, paddingVertical: 6, borderRadius: radius.full, backgroundColor: "#FFFFFF" },
+  go: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, minHeight: 52, paddingVertical: 6, borderRadius: radius.full, backgroundColor: "#FFFFFF" },
   goIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   goTxt: { fontSize: 16, fontFamily: "PlusJakartaSans_800ExtraBold", color: "#0E2A2E" },
   check: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 20, marginBottom: 2 },
   checkTitle: { fontSize: 16, lineHeight: 22, fontFamily: "PlusJakartaSans_700Bold" },
   checkSub: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
-  checkBtn: { minHeight: 44, paddingHorizontal: 18, borderRadius: 999, alignItems: "center", justifyContent: "center" },
-  checkBtnTxt: { fontSize: 14.5, fontFamily: "PlusJakartaSans_800ExtraBold" },
   placeholder: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium", marginTop: space[1] },
   mini: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 20, paddingRight: 12 },
+  miniName: { flex: 1, minWidth: 0 },
   miniTitle: { fontSize: 15, lineHeight: 18, fontFamily: "PlusJakartaSans_700Bold", color: "#FFFFFF" },
-  miniSub: { fontSize: 12.5, lineHeight: 16, fontFamily: "PlusJakartaSans_600SemiBold", fontVariant: ["tabular-nums"] },
+  miniSub: { fontSize: 12, lineHeight: 15, fontFamily: "PlusJakartaSans_600SemiBold", fontVariant: ["tabular-nums"] },
   miniBtn: { flexDirection: "row", alignItems: "center", gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 999, backgroundColor: "#FFFFFF" },
-  miniBtnTxt: { fontSize: 14, fontFamily: "PlusJakartaSans_800ExtraBold", color: "#0E2A2E" },
+  miniBtnTxt: { fontSize: 13.5, fontFamily: "PlusJakartaSans_800ExtraBold", color: "#0E2A2E" },
 });
 
 /** The Today card while a session's timer runs, or while a session is under way without it. */
@@ -160,3 +164,5 @@ function liveOf(up: Session | undefined, run: FocusRun | null, now: number): { l
   }
   return {};
 }
+
+export default withClock(Today);

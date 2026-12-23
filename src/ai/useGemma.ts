@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { askGemma, hasModel, loadModel, type GemmaRun } from "./gemma";
-import { merge, worthAsking, type AiField } from "./refine";
+import { askGemma, loadModel, type GemmaRun } from "./gemma";
+import { hasModel } from "./model";
+import { applyFixes, hold, merge, tidy, typoFixes, worthAsking, type AiField, type LastLook } from "./refine";
 import type { Parsed } from "./ruleParser";
 
 /** One question at a time: the model can't answer two at once. */
@@ -37,6 +38,12 @@ export function warmGemma(on: boolean): void {
 export function useGemma(text: string, rules: Parsed | null, on: boolean, locked: Partial<Record<AiField, boolean>>): { parsed: Parsed | null; ai: AiField[]; thinking: boolean; answered: boolean } {
   const [got, setGot] = useState<{ text: string; parsed: Parsed; ai: AiField[] } | null>(null);
   const [thinking, setThinking] = useState(false);
+  // Gemma's last answer and every spelling fix it made in this sheet: kept while the user types on, so a fixed typo
+  // never flips back, and a later answer that misses it can't undo it. A fix is dropped once its typo leaves the text.
+  const [last, setLast] = useState<LastLook | null>(null);
+  const [fixes, setFixes] = useState<Map<string, string>>(() => new Map());
+  const words = new Set(text.toLowerCase().match(/[a-z]+/g) ?? []);
+  const live = new Map([...fixes].filter(([typo]) => words.has(typo)));
   const lock = useRef(locked);
   lock.current = locked;
   const ask = !!rules && on && hasModel() && worthAsking(rules, text);
@@ -44,25 +51,34 @@ export function useGemma(text: string, rules: Parsed | null, on: boolean, locked
   useEffect(() => {
     latest = text;
     if (!ask || !rules) { setThinking(false); return; }
-    let live = true;
+    let current = true;
     // wait for a pause in the typing (voice sends whole phrases, so it rarely waits)
     const t = setTimeout(() => {
       setThinking(true);
       askQueued(text)
         .then((r) => {
-          if (!live || !r.answer) return;
+          if (!current || !r.answer) return;
           const m = merge(rules, r.answer, lock.current);
+          setLast({ rules, parsed: m.parsed, ai: m.ai });
+          setFixes((old) => new Map([...old, ...typoFixes(rules.title, m.parsed.title)]));
           setGot({ text, ...m });
         })
         .catch(() => {})   // no answer: the rules' chips simply stay
-        .finally(() => { if (live) setThinking(false); });
+        .finally(() => { if (current) setThinking(false); });
     }, 400);
-    return () => { live = false; clearTimeout(t); };
+    return () => { current = false; clearTimeout(t); };
   }, [text, ask]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (got && got.text === text && rules) {
-    // the user may have changed a field since Gemma answered: re-merge so their change wins
-    return { parsed: got.parsed, ai: got.ai.filter((f) => !locked[f]), thinking: false, answered: true };
+    // the user may have changed a field since Gemma answered: re-merge so their change wins. Fixes from earlier
+    // answers go on top, so this answer can't bring back a typo an earlier one fixed.
+    const parsed = locked.title ? got.parsed : { ...got.parsed, title: tidy(applyFixes(got.parsed.title, live)) };
+    const ai = [...new Set([...got.ai, ...(parsed.title !== rules.title ? ["title" as const] : [])])];
+    return { parsed, ai: ai.filter((f) => !locked[f]), thinking: false, answered: true };
+  }
+  if (rules && on && (last || live.size)) {
+    const h = hold(rules, last, live, locked);
+    return { parsed: h.parsed, ai: h.ai, thinking, answered: false };
   }
   return { parsed: rules, ai: [], thinking, answered: false };
 }
