@@ -15,7 +15,7 @@ import { appNow, clockOffset, setClockOffset, travelTo } from "./clock";
 import { seedDemo } from "./demo";
 import { startStep, type Step } from "../onboarding/steps";
 import { addedMsg, firstView, newWeek, quote, sessionDoneMsg, UNDO_FRESH_MS, type HaloMsg, type HaloView } from "./voice";
-import { editTask, removeTask, restoreSnapshot, setSessionDone, setSessionPinned, setTaskDone, takeSnapshot, mineSnapshot, type PlanEdit, type Snapshot } from "./taskActions";
+import { editTask, missedOf, removeTask, settleMissed, restoreSnapshot, setSessionDone, setSessionPinned, setTaskDone, takeSnapshot, mineSnapshot, type PlanEdit, type Snapshot } from "./taskActions";
 import { ignoredRun, shouldAskAboutReminders } from "./ignored";
 import { addToLog, readLog } from "./haloLog";
 import { answered, askAboutPlan, askFirstStep, askLaterNight, askOnNewDay, LATER, remindAsk, weekAsk, type Ask, type AskId, type Option } from "./questions";
@@ -147,6 +147,12 @@ interface PlanState {
   finishSession: (id: string, done: boolean) => void;
   pinSession: (id: string, pinned: boolean) => void;
   editTask: (id: string, edit: PlanEdit) => void;
+  /** a task to ask about: it got a new due date or length, and has sessions from earlier today that nobody marked */
+  missedAsk: string | null;
+  /** the sessions asked about already: closing the question means no, not "ask me again" */
+  missedSeen: string[];
+  /** The answer: which of the sessions asked about were done; the others are planned again. True when it all fits. */
+  answerMissed: (id: string, asked: string[], did: string[]) => boolean;
 
   /* ---- demo tools (time travel and scenarios) ---- */
   /** Move the app clock to `ms`, or back to the real time with null. Saved, so a reload keeps it. */
@@ -228,6 +234,8 @@ export const usePlan = create<PlanState>((set, get) => ({
   calDraft: null,
   calFresh: false,
   focusRun: null,
+  missedAsk: null,
+  missedSeen: [],
   tidying: [],
   learned: [],
   forgetLearned: () => { setMeta(getDb(), "learned", "[]"); setMeta(getDb(), "calibration", "{}"); set({ learned: [] }); },   // both ways HALO learns lengths
@@ -696,6 +704,7 @@ export const usePlan = create<PlanState>((set, get) => ({
     const u = get().halo?.undo;
     if (!u) return;
     restoreSnapshot(getDb(), u, appNow());
+    set({ missedSeen: [] });
     get().load();
     get().say({ text: copy.halo.undone, state: "quiet", kind: "system", feel: "light" });
   },
@@ -734,6 +743,21 @@ export const usePlan = create<PlanState>((set, get) => ({
       const short = ownShort(n, get().sessions), day = whole(relDayLower(n.deadline - 1, appNow()));
       return { text: short > 0 ? copy.halo.dueShort(quote(n.title), day, whole(fmtDur(short))) : copy.halo.dueMoved(quote(n.title), day), state: short > 0 ? "explaining" : "quiet", kind: "system" };
     });
+    if (e.deadline === undefined && e.estimate === undefined) return;
+    const missed = missedFor(get(), id).map((s) => s.id);
+    if (missed.some((x) => !get().missedSeen.includes(x))) set({ missedAsk: id, missedSeen: missed });
+  },
+  answerMissed: (id, asked, did) => {
+    let fits = true;
+    withUndo(get, () => settleMissed(getDb(), id, asked, did, appNow()), () => {
+      const now = appNow(), t = getTask(getDb(), id), moved = asked.length - did.length;
+      const short = t ? ownShort(t, get().sessions) : 0;
+      if (t && short > 0) { fits = false; return { text: copy.halo.dueShort(quote(t.title), whole(relDayLower(t.deadline - 1, now)), whole(fmtDur(short))), state: "explaining", kind: "system" }; }
+      if (!moved) return { text: copy.missed.marked(did.length), state: "happy", kind: "system", feel: "done" };
+      const next = get().sessions.filter((s) => s.taskId === id && isActive(s) && s.start > now).sort((a, b) => a.start - b.start)[0];
+      return { text: did.length ? copy.missed.both(did.length, moved) : copy.missed.moved(moved, next ? whenLower(next.start, now) : null), state: "quiet", kind: "system", feel: "planned" };
+    });
+    return fits;
   },
 
   travel: (ms) => {
@@ -1081,6 +1105,10 @@ function withUndo(get: () => PlanState, act: () => void, msg: (undo: Snapshot) =
   get().load();
   get().say({ ...msg(undo), undo });
 }
+
+/** The sessions "Did you do these?" is about. The one the focus timer is still on isn't over yet. */
+export const missedFor = (s: Pick<PlanState, "now" | "sessions" | "focusRun">, id: string): Session[] =>
+  missedOf(s.sessions, id, appNow()).filter((x) => x.id !== s.focusRun?.sessionId);
 
 /** The current plan in the engine's input shape (for the Today and Week models). */
 export function planInputOf(s: Pick<PlanState, "now" | "profile" | "tasks" | "sessions" | "commitments"> & { calBlocks?: Commitment[] }): PlanInput | null {

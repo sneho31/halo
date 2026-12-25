@@ -100,7 +100,7 @@ export function dayItems(input: PlanInput, at: number, mine: Mine[] = []): Item[
   }
   for (const r of mine) if (dayOf(r.at, input.profile) === day) items.push({ kind: "mine", key: `m${r.id}`, start: r.at, end: r.at, r });
   if (ses.some(isActive)) {
-    const from = Math.max(...items.map((it) => it.end));
+    const ends = Math.max(...items.map((it) => it.end)), from = day === dayOf(now, input.profile) ? Math.max(ends, now) : ends;
     const minutes = Math.floor((awakeOf(day, input.profile)[1] - from) / MIN);
     if (minutes >= 30) items.push({ kind: "free", key: "free", start: from + 1, end: from + 1, minutes });
   }

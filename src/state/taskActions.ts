@@ -73,6 +73,22 @@ export function setSessionDone(db: HaloDb, id: string, done: boolean, now: numbe
   });
 }
 
+/** The sessions of a task whose time is over and that nobody marked. Earlier days move forward by themselves, so these are from today. */
+export const missedOf = (list: Session[], taskId: string, now: number): Session[] =>
+  list.filter((s) => s.taskId === taskId && isActive(s) && s.end <= now).sort((a, b) => a.start - b.start);
+
+/** The user said which of those sessions they did: these count as progress, and the work of the others is planned again. */
+export function settleMissed(db: HaloDb, taskId: string, asked: string[], did: string[], now: number): void {
+  const all = listSessions(db), t = getTask(db, taskId), missed = missedOf(all, taskId, now).filter((s) => asked.includes(s.id));
+  if (!t || !missed.length) return;
+  const open = new Set(missed.map((s) => s.id)), done = new Set(did);
+  const worked = missed.filter((s) => done.has(s.id)).reduce((a, s) => a + minutes(s), 0);
+  changeAndReplan(db, now, `${t.title} changed`, (tx) => savePlan(tx, {
+    tasks: [{ ...t, doneMin: t.doneMin + worked }],
+    sessions: all.map((s) => (!open.has(s.id) ? s : done.has(s.id) ? { ...s, state: "done" as const, worked: minutes(s) } : { ...s, state: "moved" as const, pinned: false })),
+  }, now));
+}
+
 export function setSessionPinned(db: HaloDb, id: string, pinned: boolean): void {
   db.update(sessions).set({ pinned }).where(eq(sessions.id, id)).run();
 }

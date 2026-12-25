@@ -62,3 +62,13 @@ test("the deadline itself: the day, and the time when one is said", () => {
   // still a new task
   expect(cmd("Client report is due Friday")).toBeNull();
 });
+
+test("short names are found, and a name said in full beats a longer one", () => {
+  const list = [task("a", "AI CT"), task("m", "AI MCQ CT"), task("b", "পরীক্ষা"), ...TASKS];
+  const hits = (s: string) => { const c = parseCommand(s, now, list); return c && "matches" in c ? c.matches.map((t) => t.id) : null; };
+  expect(hits("move AI CT to Saturday")).toEqual(["a"]);
+  expect(hits("move the AI MCQ CT to Saturday")).toEqual(["m"]);
+  expect(hits("move the CT to Saturday")).toEqual(["a", "m"]);
+  expect(hits("move পরীক্ষা to Saturday")).toEqual(["b"]);
+  expect(hits("move chapter 4 to Saturday")).toEqual(["g"]);
+});

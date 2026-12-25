@@ -44,6 +44,7 @@ describe("Today model", () => {
     expect(free(late)).toMatchObject({ start: at(25) + 1, minutes: 90 });   // 1:00 to 2:30, not from 21:00
     expect(items(buildDay(late, late.now).at(-1)!.segs).at(-1)?.kind).toBe("free");
     expect(free({ ...late, profile: { ...late.profile, sleep: 75 } })).toBeUndefined();   // 15 min is not worth a card
+    expect(free({ ...late, now: at(25, 30) })).toMatchObject({ start: at(25, 30) + 1, minutes: 60 });   // later on, from now
   });
 
   test("long fixed blocks are one compact row with a dashed rail; card height follows duration", () => {
@@ -65,7 +66,7 @@ describe("Today model", () => {
   test("the now line: none inside a group (the group draws its own tick), before or after everything otherwise", () => {
     expect(buildDay(input, input.now)[1].now).toBeNull();
     expect(buildDay({ ...input, now: at(17, 0) }, at(17, 0))[1].now).toBe("before");
-    expect(buildDay({ ...input, now: at(22, 30) }, at(22, 30))[1].now).toBe("after");
+    expect(buildDay({ ...input, now: at(22, 45) }, at(22, 45))[1].now).toBe("after");
     const inGap = buildDay({ ...input, now: at(20, 45) }, at(20, 45))[1].now;
     expect(inGap).toMatchObject({ inside: false, pct: 0.5 });   // halfway through the 20:30 → 21:00 break
   });

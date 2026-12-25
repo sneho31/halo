@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronDown, ChevronUp, Star } from "lucide-react-native";
+import { ArrowRight, Star } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -12,6 +12,7 @@ import { Halo } from "../mascot/Halo";
 import { planInputOf, usePlan } from "../state/store";
 import { quote } from "../state/voice";
 import { feel } from "./feel";
+import { Fold } from "./Fold";
 import { snap } from "./motion";
 import { useTheme } from "./ThemeProvider";
 import { radius, TOUCH } from "./theme";
@@ -59,35 +60,27 @@ function MarginBar({ own, full, margin, room }: { own: number; full: number; mar
 /** What gives way, folded until asked for: each task, when it is due, and every session's old and new time. */
 function Moves({ moves, tasks, now }: { moves: Move[]; tasks: Task[]; now: number }) {
   const { c } = useTheme();
-  const [open, setOpen] = useState(false);
-  const Icon = open ? ChevronUp : ChevronDown;
   const at = (ms: number) => `${relSession(ms, now)} ${fmtTime(ms)}`;
   return (
-    <View>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => { feel("light"); setOpen(!open); }} style={s.fold}>
-        <Text style={[s.foldTxt, { color: c.primaryPress }]}>{open ? copy.fit.hideMoves : copy.fit.showMoves}</Text>
-        <Icon size={18} color={c.primaryPress} strokeWidth={2.4} />
-      </Pressable>
-      {open && (
-        <View style={s.moves}>
-          {tasks.filter((t) => moves.some((m) => m.taskId === t.id)).map((t) => (
-            <View key={t.id} style={{ gap: 4 }}>
-              <Text style={[s.small, { color: c.ink2 }]}><Text style={[s.moveName, { color: c.ink }]}>{t.title}</Text>{` · ${t.open ? copy.fit.noDeadline : whole(copy.fit.due(dueWhen(t.deadline, now)))}`}</Text>
-              {moves.filter((m) => m.taskId === t.id).map((m) => {
-                const to = m.to != null ? at(m.to) : copy.fit.joined;
-                return (
-                  <View key={m.oldId} accessible accessibilityLabel={`${at(m.from)} to ${to}`} style={s.move}>
-                    <Text style={[s.moveTime, { color: c.ink2 }]}>{at(m.from)}</Text>
-                    <ArrowRight size={12} color={c.ink2} />
-                    <Text style={[s.moveTime, { color: c.ink }]}>{to}</Text>
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-        </View>
-      )}
-    </View>
+    <Fold show={copy.fit.showMoves} headStyle={s.fold}>
+      <View style={s.moves}>
+        {tasks.filter((t) => moves.some((m) => m.taskId === t.id)).map((t) => (
+          <View key={t.id} style={{ gap: 4 }}>
+            <Text style={[s.small, { color: c.ink2 }]}><Text style={[s.moveName, { color: c.ink }]}>{t.title}</Text>{` · ${t.open ? copy.fit.noDeadline : whole(copy.fit.due(dueWhen(t.deadline, now)))}`}</Text>
+            {moves.filter((m) => m.taskId === t.id).map((m) => {
+              const to = m.to != null ? at(m.to) : copy.fit.joined;
+              return (
+                <View key={m.oldId} accessible accessibilityLabel={`${at(m.from)} to ${to}`} style={s.move}>
+                  <Text style={[s.moveTime, { color: c.ink2 }]}>{at(m.from)}</Text>
+                  <ArrowRight size={12} color={c.ink2} />
+                  <Text style={[s.moveTime, { color: c.ink }]}>{to}</Text>
+                </View>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </Fold>
   );
 }
 
@@ -204,8 +197,7 @@ const s = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   optHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   optTitle: { fontSize: 15, lineHeight: 20, fontFamily: "PlusJakartaSans_700Bold" },
-  fold: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: TOUCH, marginTop: -8, paddingLeft: 44, paddingRight: 12 },
-  foldTxt: { fontSize: 13.5, fontFamily: "PlusJakartaSans_700Bold" },
+  fold: { marginTop: -8, paddingLeft: 44, paddingRight: 12 },
   moves: { gap: 12, paddingHorizontal: 12, paddingBottom: 12 },
   move: { flexDirection: "row", alignItems: "center", gap: 6 },
   moveTime: { flex: 1, fontSize: 12, lineHeight: 17, fontFamily: "PlusJakartaSans_600SemiBold", fontVariant: ["tabular-nums"] },

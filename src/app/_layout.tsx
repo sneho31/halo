@@ -147,6 +147,16 @@ function useModelNews(done: boolean) {
   }, [at]);
 }
 
+/** A task got a new due date or length and has unmarked sessions from earlier today: ask about them, once what is open has closed. */
+function useMissedAsk(done: boolean) {
+  const id = usePlan((s) => s.missedAsk);
+  useEffect(() => {
+    if (!done || !id) return;
+    const t = setTimeout(() => { usePlan.setState({ missedAsk: null }); router.push({ pathname: "/missed/[id]", params: { id } }); }, 350);
+    return () => clearTimeout(t);
+  }, [done, id]);
+}
+
 function Root() {
   const { c } = useTheme();
   const done = usePlan((s) => s.welcome === "done");
@@ -154,6 +164,7 @@ function Root() {
   useFocusPill(done);
   useWidgetTaps(done);
   useModelNews(done);
+  useMissedAsk(done);
   useWidgets();
   return (
     <>
@@ -174,6 +185,7 @@ function Root() {
         <Stack.Screen name="remind/[id]" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />
         <Stack.Screen name="move/[id]" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />
         <Stack.Screen name="fit/[id]" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetCornerRadius: 28, sheetGrabberVisible: true }} />
+        <Stack.Screen name="missed/[id]" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetCornerRadius: 28, sheetGrabberVisible: true }} />
         <Stack.Screen name="fixed" />
         <Stack.Screen name="checkin" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />
         <Stack.Screen name="(dev)/demo" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />

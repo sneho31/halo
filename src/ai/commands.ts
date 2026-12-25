@@ -46,17 +46,18 @@ function partIn(text: string): Part | null {
   return null;
 }
 
-const STOP = new Set(["the", "my", "a", "an", "of", "for", "on", "to", "and", "session", "sessions", "task", "work", "bit", "part", "rest", "that", "this"]);
+const STOP = new Set(["the", "my", "a", "an", "of", "for", "on", "to", "and", "session", "sessions", "task", "work", "bit", "part", "rest", "that", "this", "in", "at", "by", "is", "it", "or", "me", "do", "up", "so", "be"]);
 const stem = (w: string) => w.replace(/(ing|es|s)$/, "");
-const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !STOP.has(w)).map(stem);
+const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]/gu, " ").split(/\s+/).filter((w) => (w.length > 1 || /\d/.test(w)) && !STOP.has(w)).map(stem);
 
-/** The open tasks the words point to: the best word overlap, all of them if it's a tie. */
+/** The open tasks the words point to: the best word overlap, all of them if it's a tie. A name said in full beats a longer one: "AI CT" is not "AI MCQ CT". */
 export function matchTasks(query: string, tasks: Task[]): Task[] {
   const q = new Set(words(query));
   if (!q.size) return [];
   const scored = tasks.filter((t) => !t.done).map((t) => ({ t, n: words(t.title).filter((w) => q.has(w)).length })).filter((x) => x.n > 0);
   const best = Math.max(0, ...scored.map((x) => x.n));
-  return scored.filter((x) => x.n === best).map((x) => x.t);
+  const top = scored.filter((x) => x.n === best).map((x) => x.t), full = top.filter((t) => new Set(words(t.title)).size === best && q.size === best);
+  return full.length ? full : top;
 }
 
 export function parseCommand(text: string, now: number, tasks: Task[]): Command | null {

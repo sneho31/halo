@@ -325,6 +325,22 @@ export const fit = {
   doneNow: (title: string) => `Started ${title} now.`,
 } as const;
 
+/** After a new due date or length: the task had sessions earlier today that nobody marked. */
+export const missed = {
+  title: (n: number) => (n === 1 ? "Did you do this session?" : "Did you do these sessions?"),
+  body: (title: string, n: number) => `${title} had ${n === 1 ? "a session" : `${n} sessions`} earlier today that ${n === 1 ? "isn't" : "aren't"} marked done.`,
+  show: (n: number) => (n === 1 ? "See the session" : "See the sessions"),
+  move: (n: number) => (n === 1 ? "No, move it" : "No, move them"),
+  did: (n: number) => (n === 1 ? "Yes, I did it" : "Yes, I did them all"),
+  some: "I did some of them",
+  which: "Which did you do?",
+  whichBody: "Tick the ones you did. I'll move the rest.",
+  save: "Save",
+  moved: (n: number, next: string | null) => `Done. I moved ${n === 1 ? "that session" : `${n} sessions`}.${next ? ` The next one is ${next}.` : ""}`,
+  marked: (n: number) => `Nice. I marked ${n === 1 ? "that session" : `${n} sessions`} done.`,
+  both: (did: number, moved: number) => `Done. I marked ${did} done and moved\u00a0${moved}.`,
+} as const;
+
 /** Changes HALO makes by itself: small ones are shown after, bigger ones are asked first. */
 export const change = {
   ask: (trigger: string, n: number) => `${trigger}. This changes ${n} session${n === 1 ? "" : "s"}.`,
