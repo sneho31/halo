@@ -1,5 +1,5 @@
 /*
-  The ignored-reminder rule (task 4.12, Blueprint S5 step 6, UX principle R6). When three session reminders in a row
+  The ignored-reminder rule. When three session reminders in a row
   go by without the session being started or marked, the reminders aren't helping: HALO offers to change them
   (earlier, fewer, or off). Never blame, and never more than once every two weeks. Pure, so it is easy to test.
 */

@@ -3,12 +3,12 @@
   transaction (changeAndReplan), and any of them can be undone with a snapshot taken just before.
 */
 import { eq } from "drizzle-orm";
-import { deleteCommitment, deleteTask, getOverrides, getSettings, getTask, listCommitments, listSessions, listTasks, loadPlanInput, savePlan, saveCommitment, saveSettings, saveTask, setOverrides, type Settings, setLate } from "../db/repo";
+import { deleteCommitment, deleteTask, getMine, setMine, getOverrides, getSettings, getTask, listCommitments, listSessions, listTasks, loadPlanInput, savePlan, saveCommitment, saveSettings, saveTask, setOverrides, type Settings, setLate } from "../db/repo";
 import { sessions } from "../db/schema";
 import type { HaloDb } from "../db/types";
 import { isActive, planMargin, splitAgain } from "../engine/planner";
 import { MIN } from "../engine/time";
-import type { Commitment, Session, Task } from "../engine/types";
+import type { Commitment, Mine, Session, Task } from "../engine/types";
 import { changeAndReplan } from "./service";
 
 const isDone = (s: Session) => s.state === "done" || s.state === "part";
@@ -19,17 +19,20 @@ const minutes = (s: Session) => (s.end - s.start) / MIN;
  * a setting) also keeps the fixed times, one-day limits and settings, so Undo puts those back too and never leaves
  * sessions inside a time that is now blocked.
  */
-export interface Snapshot { tasks: Task[]; sessions: Session[]; commitments?: Commitment[]; overrides?: Record<string, number>; settings?: Settings }
+export interface Snapshot { tasks: Task[]; sessions: Session[]; commitments?: Commitment[]; overrides?: Record<string, number>; settings?: Settings; /** the reminders, when one of them was changed */ mine?: Mine[] }
 export const takeSnapshot = (db: HaloDb, withDay = false): Snapshot => ({
   tasks: listTasks(db), sessions: listSessions(db),
   ...(withDay ? { commitments: listCommitments(db), overrides: getOverrides(db), settings: getSettings(db) } : {}),
 });
+/** The same for a change to a reminder. */
+export const mineSnapshot = (db: HaloDb): Snapshot => ({ ...takeSnapshot(db), mine: getMine(db) });
 export const restoreSnapshot = (db: HaloDb, snap: Snapshot, now: number): void => {
   if (snap.commitments) {
     const keep = new Set(snap.commitments.map((c) => c.id));
     for (const c of listCommitments(db)) if (!keep.has(c.id)) deleteCommitment(db, c.id);
     for (const c of snap.commitments) saveCommitment(db, c, now);
   }
+  if (snap.mine) setMine(db, snap.mine);
   if (snap.overrides) setOverrides(db, snap.overrides);
   if (snap.settings) { saveSettings(db, snap.settings, now); setLate(db, snap.settings.profile.late ?? null); }
   savePlan(db, snap, now);

@@ -11,14 +11,16 @@ let mod: Notifs | null | undefined;
 function N(): Notifs | null {
   if (mod !== undefined) return mod;
   if (Platform.OS === "web") return (mod = null);
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded on first use, and only where the module exists
   try { mod = require("expo-notifications") as Notifs; } catch { mod = null; }
   return mod;
 }
 
 const CHANNEL = "reminders";
-const CATEGORY = "session";
-export type ReminderAction = "open" | "start" | "snooze" | "move";
-export interface ReminderResponse { action: ReminderAction; kind: Reminder["kind"]; sessionId?: string; taskId?: string }
+/** the buttons on a notification: for a session, and for a reminder the user set */
+const CATEGORY: Partial<Record<Reminder["kind"], string>> = { session: "session", mine: "mine" };
+export type ReminderAction = "open" | "start" | "snooze" | "move" | "done";
+export interface ReminderResponse { action: ReminderAction; kind: Reminder["kind"]; sessionId?: string; taskId?: string; mineId?: string }
 
 let ready: Promise<void> | null = null;
 /** Once per app start: how notifications look while HALO is open, the Android channel, and the three buttons. */
@@ -28,10 +30,14 @@ export function setupNotifications(): Promise<void> {
   return (ready ??= (async () => {
     n.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }) });
     if (Platform.OS === "android") await n.setNotificationChannelAsync(CHANNEL, { name: copy.remind.channel, importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 120, 80, 120] });
-    await n.setNotificationCategoryAsync(CATEGORY, [
+    await n.setNotificationCategoryAsync("session", [
       { identifier: "start", buttonTitle: copy.remind.start, options: { opensAppToForeground: true } },
       { identifier: "snooze", buttonTitle: copy.remind.snooze, options: { opensAppToForeground: true } },
       { identifier: "move", buttonTitle: copy.remind.move, options: { opensAppToForeground: true } },
+    ]);
+    await n.setNotificationCategoryAsync("mine", [
+      { identifier: "done", buttonTitle: copy.mine.done, options: { opensAppToForeground: true } },
+      { identifier: "snooze", buttonTitle: copy.remind.snooze, options: { opensAppToForeground: true } },
     ]);
   })().catch((e) => { console.warn("Notifications could not be set up", e); }));
 }
@@ -61,7 +67,7 @@ export function syncReminders(list: Reminder[]): Promise<void> {
     for (const r of list) {
       await n.scheduleNotificationAsync({
         identifier: r.id,
-        content: { title: r.title, body: r.body, data: { kind: r.kind, sessionId: r.sessionId, taskId: r.taskId }, ...(r.kind === "session" ? { categoryIdentifier: CATEGORY } : {}) },
+        content: { title: r.title, body: r.body, data: { kind: r.kind, sessionId: r.sessionId, taskId: r.taskId, mineId: r.mineId }, ...(CATEGORY[r.kind] ? { categoryIdentifier: CATEGORY[r.kind] } : {}) },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: r.at, channelId: CHANNEL },
       });
     }
@@ -78,7 +84,7 @@ export async function testReminders(list: Reminder[]): Promise<boolean> {
   for (const [i, r] of list.entries()) {
     await n.scheduleNotificationAsync({
       identifier: `test-${r.id}`,
-      content: { title: r.title, body: r.body, data: { kind: r.kind, sessionId: r.sessionId, taskId: r.taskId }, ...(r.kind === "session" ? { categoryIdentifier: CATEGORY } : {}) },
+      content: { title: r.title, body: r.body, data: { kind: r.kind, sessionId: r.sessionId, taskId: r.taskId, mineId: r.mineId }, ...(CATEGORY[r.kind] ? { categoryIdentifier: CATEGORY[r.kind] } : {}) },
       trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 10 * (i + 1), channelId: CHANNEL },
     });
   }
@@ -90,12 +96,12 @@ export function onReminderResponse(cb: (r: ReminderResponse) => void): () => voi
   const n = N();
   if (!n) return () => {};
   const handle = (res: import("expo-notifications").NotificationResponse) => {
-    const d = (res.notification.request.content.data ?? {}) as { kind?: Reminder["kind"]; sessionId?: string; taskId?: string };
+    const d = (res.notification.request.content.data ?? {}) as { kind?: Reminder["kind"]; sessionId?: string; taskId?: string; mineId?: string };
     if (!d.kind) return;
     const a = res.actionIdentifier;
-    const action: ReminderAction = a === "start" || a === "snooze" || a === "move" ? a : "open";
+    const action: ReminderAction = a === "start" || a === "snooze" || a === "move" || a === "done" ? a : "open";
     if (action !== "open") n.dismissNotificationAsync(res.notification.request.identifier).catch(() => {});
-    cb({ action, kind: d.kind, sessionId: d.sessionId, taskId: d.taskId });
+    cb({ action, kind: d.kind, sessionId: d.sessionId, taskId: d.taskId, mineId: d.mineId });
   };
   try {
     const last = n.getLastNotificationResponse();

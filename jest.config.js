@@ -11,7 +11,7 @@ const [babelJest, options] = preset.transform[code];
 module.exports = {
   preset: "jest-expo",
   transform: { [code]: [babelJest, { ...options, caller: { ...options.caller, supportsReactCompiler: true } }] },
-  testPathIgnorePatterns: ["/node_modules/", "/e2e/"],
+  testPathIgnorePatterns: ["/node_modules/"],
   transformIgnorePatterns: [
     "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|lucide-react-native)",
   ],

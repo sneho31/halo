@@ -14,12 +14,13 @@ import { Button } from "../../ui/Button";
 import { mix } from "../../ui/color";
 import { feel } from "../../ui/feel";
 import { Hatch } from "../../ui/Hatch";
-import { Screen, ScreenTitle } from "../../ui/Screen";
+import { ReminderCard } from "../../ui/ReminderCard";
+import { TallPage } from "../../ui/TallPage";
 import { taskStatus } from "../../ui/TaskCard";
 import { useTheme } from "../../ui/ThemeProvider";
 import { dayTasks, type DayTask } from "../../ui/week/model";
 import { withClock } from "../../ui/withClock";
-import { FADED, radius, space } from "../../ui/theme";
+import { FADED, radius, space, TOUCH, type } from "../../ui/theme";
 
 /** "0 h", "2 h", "3 h 15 m": a day's load always shows hours. */
 const fmtH = (min: number) => { const m = Math.round(min); return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} m` : ""}`; };
@@ -101,11 +102,13 @@ function Week() {
   const capTotal = rows.reduce((a, r) => a + r.cap, 0);
   const scale = Math.max(60, ...rows.map((r) => Math.max(r.load, r.cap))) * 1.12;   // the highest limit sits a little under the top
   const due = plan.tasks.filter((t) => !t.done && !t.open && t.deadline >= mon && t.deadline < addDays(mon, 7)).sort((a, b) => a.deadline - b.deadline);
-  // tasks due this week that don't fully fit: their deadline day shows "At risk" (3.9), in apricot, never red
+  // tasks due this week that don't fully fit: their deadline day shows "At risk", in apricot, never red
   const risky = due.filter((t) => taskStatus(t, plan.sessions) === "risk");
   const riskDays = new Set(risky.map((t) => planDay(t.deadline - 1)));
   const today = planDay(now);
   const sel = rows.find((r) => r.d === (picked ?? today)) ?? rows[0];
+  const mine = usePlan((st) => st.mine).filter((r) => sel && planDay(r.at) === sel.d);
+  const any = usePlan((st) => st.mine.some((r) => planDay(r.at) >= mon && planDay(r.at) < addDays(mon, 7)));
   const list = useMemo(() => (sel ? dayTasks(plan.tasks, plan.sessions, sel.d) : []), [plan.tasks, plan.sessions, sel]);
 
   const nav = (
@@ -113,21 +116,17 @@ function Week() {
       <Pressable accessibilityRole="button" accessibilityLabel={copy.week.prev} disabled={offset <= 0} onPress={() => turn(offset - 1)} style={[s.iconBtn, offset <= 0 && { opacity: 0.35 }]}>
         <ChevronLeft size={20} color={c.ink2} />
       </Pressable>
+      <Text maxFontSizeMultiplier={1.4} style={[s.range, { color: c.ink }]}>{`${fmtDate(mon)} – ${fmtDate(addDays(mon, 6))}`}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={copy.week.next} disabled={offset >= 2} onPress={() => turn(offset + 1)} style={[s.iconBtn, offset >= 2 && { opacity: 0.35 }]}>
         <ChevronRight size={20} color={c.ink2} />
       </Pressable>
     </View>
   );
 
+  const sum = <><Text style={[s.total, { color: c.ink }]}>{fmtDur(total)}</Text>{copy.week.plannedOf(fmtDur(capTotal))}</>;
+
   return (
-    <Screen header={<ScreenTitle kicker={`${fmtDate(mon)} – ${fmtDate(addDays(mon, 6))}`} title={offset === 0 ? copy.week.thisWeek : offset === 1 ? copy.week.nextWeek : copy.week.inWeeks(offset)} right={nav} />}>
-      <View style={s.sum}>
-        <Text>
-          <Text style={[s.big, { color: c.ink }]}>{fmtDur(total)}</Text>
-          <Text style={[s.small, { color: c.ink2 }]}>{copy.week.plannedOf(fmtDur(capTotal))}</Text>
-        </Text>
-        {explain && <Text style={[s.small, { color: c.ink2 }]}>{copy.week.explain}</Text>}
-      </View>
+    <TallPage tab gap={space[4]} title={offset === 0 ? copy.week.thisWeek : offset === 1 ? copy.week.nextWeek : copy.week.inWeeks(offset)} sub={sum}>
       {risky.length > 0 && (
         <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/fit/[id]", params: { id: risky[0].id } })}
           style={({ pressed }) => [s.riskNote, { backgroundColor: c.accentSoft, opacity: pressed ? 0.8 : 1 }]}>
@@ -136,12 +135,16 @@ function Week() {
         </Pressable>
       )}
       <View style={[s.week, { backgroundColor: c.surface }, c.flat ? { borderWidth: 1, borderColor: c.line } : s.shadow]}>
-        {rows.map((r) => (
-          <DayCell key={r.d} d={r.d} load={r.load} cap={r.cap} scale={scale} today={r.d === today} rest={r.rest && !riskDays.has(r.d)} risk={riskDays.has(r.d)}
-            on={r === sel} onPress={() => { feel("light"); setPicked(r.d); }} />
-        ))}
+        {nav}
+        <View style={s.days}>
+          {rows.map((r) => (
+            <DayCell key={r.d} d={r.d} load={r.load} cap={r.cap} scale={scale} today={r.d === today} rest={r.rest && !riskDays.has(r.d)} risk={riskDays.has(r.d)}
+              on={r === sel} onPress={() => { feel("light"); setPicked(r.d); }} />
+          ))}
+        </View>
       </View>
-      {total === 0 && due.length === 0 ? (
+      {explain && <Text style={[s.explain, { color: c.ink2 }]}>{copy.week.explain}</Text>}
+      {total === 0 && due.length === 0 && !any ? (
         <View style={[s.emptyCard, { backgroundColor: c.surface, borderColor: c.line }, c.flat && { borderWidth: 1 }]}>
           {offset === 0 && <Text style={[s.emptyTitle, { color: c.ink }]}>{copy.empty.week.title}</Text>}
           <Text style={[s.emptyTxt, { color: c.ink2 }]}>{offset === 0 ? copy.empty.week.body : copy.empty.weekNext}</Text>
@@ -153,32 +156,34 @@ function Week() {
         <View style={{ gap: space[2] }}>
           <View style={s.dayHead}>
             <Text accessibilityRole="header" style={[s.dayTitle, { color: c.ink }]}>{sel.d === today ? `${copy.week.today}, ` : ""}{fmtDayDate(sel.d)}</Text>
-            {!(sel.rest && !list.length) && (
+            {!(sel.rest && !list.length && !mine.length) && (
               <Text style={[s.dayLoad, { color: c.ink2 }]}>{sel.rest ? copy.week.rest : copy.week.of(fmtH(sel.load), fmtH(sel.cap))}{sel.load >= sel.cap && sel.cap > 0 ? ` · ${copy.week.full}` : ""}</Text>
             )}
           </View>
           {list.map((r) => <TaskRow key={r.task.id} r={r} risk={taskStatus(r.task, plan.sessions) === "risk"} />)}
-          {!list.length && <Text style={[s.emptyTxt, { color: c.ink2 }]}>{sel.rest ? copy.taskPage.rest : copy.week.nothing}</Text>}
+          {mine.map((r) => <ReminderCard key={r.id} r={r} now={now} day />)}
+          {!list.length && !mine.length && <Text style={[s.emptyTxt, { color: c.ink2 }]}>{sel.rest ? copy.taskPage.rest : copy.week.nothing}</Text>}
         </View>
       )}
-    </Screen>
+    </TallPage>
   );
 }
 
 const s = StyleSheet.create({
-  nav: { flexDirection: "row", gap: 2 },
+  nav: { flexDirection: "row", alignItems: "center" },
+  range: { flex: 1, textAlign: "center", fontSize: 15, lineHeight: 20, fontFamily: "PlusJakartaSans_700Bold", fontVariant: ["tabular-nums"] },
   emptyCard: { gap: 12, padding: 16, borderRadius: radius.lg, marginBottom: 6 },
   emptyTitle: { fontSize: 16, lineHeight: 22, fontFamily: "PlusJakartaSans_800ExtraBold" },
   emptyTxt: { fontSize: 15, lineHeight: 22, fontFamily: "PlusJakartaSans_500Medium" },
   riskNote: { gap: 4, padding: 14, borderRadius: radius.md + 2, marginBottom: 6 },
   riskTxt: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_600SemiBold" },
   riskLink: { fontSize: 13.5, fontFamily: "PlusJakartaSans_800ExtraBold" },
-  iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  sum: { gap: 2, marginTop: -space[3] },
-  big: { fontSize: 30, lineHeight: 36, fontFamily: "PlusJakartaSans_800ExtraBold", letterSpacing: -0.9, fontVariant: ["tabular-nums"] },
-  small: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
+  iconBtn: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center" },
+  total: { fontSize: 17, fontFamily: "PlusJakartaSans_800ExtraBold", fontVariant: ["tabular-nums"] },
+  explain: { marginTop: -space[1], ...type.small },
   shadow: { shadowColor: "#0E2A2E", shadowOpacity: 0.07, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  week: { flexDirection: "row", gap: 2, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 22 },
+  week: { paddingTop: 2, paddingBottom: 8, paddingHorizontal: 6, borderRadius: 22 },
+  days: { flexDirection: "row", gap: 2 },
   cell: { flex: 1, alignItems: "center", gap: 7, paddingTop: 9, paddingBottom: 8, borderRadius: 15 },
   day: { fontSize: 13, lineHeight: 16, fontFamily: "PlusJakartaSans_700Bold" },
   bar: { width: 14, height: 86, borderRadius: 7 },

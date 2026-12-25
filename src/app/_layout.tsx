@@ -40,11 +40,12 @@ function usePlanLifecycle(): { ready: boolean; failed: boolean; retry: () => voi
       // development only: open the web preview with ?demo=1 to fill in a realistic week
       if (__DEV__ && typeof window !== "undefined" && window.location?.search?.includes("demo=1")) seedDemo(getDb(), appNow());
       load();
+      usePlan.getState().askLater();
       setReady(true);
       timer = setInterval(tick, 30_000);
       // the calendar is read on opening and on coming back (at most every few minutes), never blocking the screen
       void usePlan.getState().calSync();
-      sub = AppState.addEventListener("change", (st) => { if (st === "active") { load(); void usePlan.getState().calSync(); } });
+      sub = AppState.addEventListener("change", (st) => { if (st === "active") { load(); usePlan.getState().askLater(); void usePlan.getState().calSync(); } });
     }).catch((e) => {
       console.error("Could not open the database", e);   // never leave the user on the splash screen: say so, offer Try again
       setFailed(true);
@@ -55,7 +56,7 @@ function usePlanLifecycle(): { ready: boolean; failed: boolean; retry: () => voi
   return { ready, failed, retry: () => { setFailed(false); setReady(false); setAttempt((n) => n + 1); } };
 }
 
-/** Any screen that crashes shows this instead of a blank or a red box (Blueprint 5.7, M4). */
+/** Any screen that crashes shows this instead of a blank or a red box. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => { console.error("Screen error", error); }, [error]);
   return (
@@ -73,7 +74,8 @@ function useReminderTaps(done: boolean) {
     void setupNotifications();
     return onReminderResponse((r) => {
       usePlan.getState().fromReminder(r);
-      if (r.kind === "checkin") router.push("/checkin");
+      if (r.kind === "mine") { if (r.action === "open" && r.mineId) router.push({ pathname: "/remind/[id]", params: { id: r.mineId } }); }
+      else if (r.kind === "checkin") router.push("/checkin");
       else if (r.kind === "focus" || r.action === "start") { if (usePlan.getState().focusRun) router.push("/focus"); }
       else if (r.taskId && r.action === "open") router.push({ pathname: "/task/[id]", params: { id: r.taskId } });
     });
@@ -164,16 +166,17 @@ function Root() {
         <Stack.Screen name="settings/[section]" />
         <Stack.Screen name="review" />
         <Stack.Screen name="history" />
-        <Stack.Screen name="crash" />
+        <Stack.Screen name="(dev)/crash" />
         <Stack.Screen name="add" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />
-        <Stack.Screen name="gemma" />
-        <Stack.Screen name="design" />
+        <Stack.Screen name="(dev)/gemma" />
+        <Stack.Screen name="(dev)/design" />
         <Stack.Screen name="focus" options={{ presentation: "fullScreenModal", animation: "fade" }} />
+        <Stack.Screen name="remind/[id]" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />
         <Stack.Screen name="move/[id]" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />
         <Stack.Screen name="fit/[id]" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetCornerRadius: 28, sheetGrabberVisible: true }} />
         <Stack.Screen name="fixed" />
         <Stack.Screen name="checkin" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />
-        <Stack.Screen name="demo" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />
+        <Stack.Screen name="(dev)/demo" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />
         <Stack.Screen name="calendar/connect" options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetCornerRadius: 28, sheetGrabberVisible: true }} />
         <Stack.Screen name="calendar/ask" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetCornerRadius: 28, sheetGrabberVisible: true }} />
         <Stack.Screen name="calendar/event/[id]" options={{ presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetCornerRadius: 28, sheetGrabberVisible: true }} />

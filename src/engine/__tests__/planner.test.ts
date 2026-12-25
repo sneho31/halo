@@ -97,7 +97,7 @@ describe("planner behaviour", () => {
     expect(planAll(inp([moved]), { keepExisting: true }).unplaced[t.id] ?? 0).toBe(0);
   });
 
-  test("'Do it now' for a short task due very soon (QA decision 4)", () => {
+  test("'Do it now' for a short task due very soon", () => {
     const t = T({ deadline: now + 45 * MIN, estimate: 30, type: "routine" });
     const input = inp([t]);
     const r = planAll(input, { keepExisting: true });

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { barHeight } from "./barSize";
 import { KeyboardScroll } from "./KeyboardScroll";
 import { startLine } from "./reach";
 import { useTheme } from "./ThemeProvider";
@@ -13,11 +14,13 @@ import { space, TOUCH, type } from "./theme";
 const BAR = 56;
 
 /**
- * A full page opened from another one, the way One UI does it: its name stands big in the middle of the part that is for
- * looking, and what can be touched starts under it, on the same line on every page. Scrolled up, all of that folds into
- * the usual bar. `folded`: a page whose tool needs the room starts that way.
+ * A full page the way One UI does it: its name stands big in the middle of the part that is for looking, and what can be
+ * touched starts under it, on the same line on every page. Scrolled up, all of that folds into the usual bar.
+ * `folded`: a page whose tool needs the room starts that way. `tab`: one of the tabs, so nothing to go back to.
  */
-export function TallPage({ title, sub, folded, gap, children }: { title: string; /** a line under the name */ sub?: string; folded?: boolean; gap?: number; children: ReactNode }) {
+export function TallPage({ title, sub, folded, tab, gap, children }: {
+  title: string; /** what is said under the name */ sub?: ReactNode; folded?: boolean; tab?: boolean; gap?: number; children: ReactNode;
+}) {
   const { c, mode } = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -36,7 +39,7 @@ export function TallPage({ title, sub, folded, gap, children }: { title: string;
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={mode === "light" ? "dark" : "light"} />
       <KeyboardScroll offset={y} fold={fold} folded={folded}
-        contentContainerStyle={{ minHeight: height + fold, paddingTop: tall, paddingHorizontal: space.screen, paddingBottom: insets.bottom + 32, gap }}>
+        contentContainerStyle={{ minHeight: height + fold, paddingTop: tall, paddingHorizontal: space.screen, paddingBottom: tab ? barHeight(insets.bottom) + space[4] : insets.bottom + 32, gap }}>
         {children}
       </KeyboardScroll>
       <Animated.View pointerEvents="box-none" style={[s.top, { height: tall, backgroundColor: c.bg }, top]}>
@@ -44,8 +47,8 @@ export function TallPage({ title, sub, folded, gap, children }: { title: string;
           <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[s.name, { color: c.ink }]}>{title}</Text>
           {sub && <Text style={[s.sub, { color: c.ink2 }]}>{sub}</Text>}
         </Animated.View>
-        <View pointerEvents="box-none" style={s.bar}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={s.back}><ArrowLeft size={22} color={c.ink} /></Pressable>
+        <View pointerEvents="box-none" style={[s.bar, tab && { paddingHorizontal: space.screen }]}>
+          {!tab && <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={s.back}><ArrowLeft size={22} color={c.ink} /></Pressable>}
           <Animated.Text aria-hidden numberOfLines={1} style={[s.small, { color: c.ink }, small]}>{title}</Animated.Text>
         </View>
         <Animated.View pointerEvents="none" style={[s.line, { backgroundColor: c.line }, line]} />

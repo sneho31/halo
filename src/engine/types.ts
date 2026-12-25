@@ -57,6 +57,16 @@ export interface Task {
   margin?: number;
 }
 
+/** A reminder the user set: a name and a time. Not a task: the planner never sees it. */
+export interface Mine {
+  id: string;
+  title: string;
+  at: number;              // ms: when the thing itself is
+  lead: number;            // minutes before it that the phone rings (0 = at the time)
+  snoozed?: number;        // "In 15 min": rings again then
+  done?: boolean;
+}
+
 export type SessionState = "planned" | "started" | "done" | "part" | "moved";
 
 export interface Session {
@@ -110,6 +120,6 @@ export interface FitOption {
   startNow?: boolean;      // "Do it now": start a session this minute (see startNowSession)
   late?: LateNight;        // "Stay up tonight": a later bedtime for one night
   margin?: number;         // "Trim the margin": the minutes of margin to keep (0 = leave it out)
-  room?: number;           // "Move 2 later-due sessions": how many sessions of other tasks move
+  moves?: Move[];          // "Move 9 sessions to make room": the sessions of other tasks that move, and where to
   left?: number;           // minutes that still won't fit after this one (it helps, but is not enough by itself)
 }

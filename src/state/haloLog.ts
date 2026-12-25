@@ -1,5 +1,5 @@
 /*
-  HALO's log (5.13): everything HALO said about the plan in the last 7 days, newest last. Saved in app_meta "haloLog"
+  HALO's log: everything HALO said about the plan in the last 7 days, newest last. Saved in app_meta "haloLog"
   as JSON. Questions are left out (they ask, they don't change anything); the moves behind a message come from the
   change sets recorded at the same moment.
 */

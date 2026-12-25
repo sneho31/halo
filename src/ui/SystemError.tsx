@@ -4,7 +4,7 @@ import { usePlan } from "../state/store";
 import { isTheme, paletteFor, type Mode, type ThemeKey } from "./theme";
 
 /**
- * A plain error screen (Blueprint 5.7, UX principle M4): the system voice, no mascot, what happened, that the
+ * A plain error screen: the system voice, no mascot, what happened, that the
  * user's data is safe, and the next step. It doesn't depend on the app's state or theme provider, so it still
  * works when those are what failed.
  */

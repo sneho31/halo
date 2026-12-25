@@ -1,13 +1,14 @@
 /*
-  Questions HALO asks by itself, at the moment they first matter (UX principles O2 and O4). Pure rules, no UI.
+  Questions HALO asks by itself, at the moment they first matter. Pure rules, no UI.
   Each is asked once. An answer confirms the value; a value nobody confirmed stays "assumed" in You.
 */
 import * as copy from "../copy";
 import { laterNight, type Booking } from "../engine/dayClash";
 import { dayCapacity } from "../engine/planner";
 import { dayKey, dayOf, fmtClock, fmtDur, MIN, WD_LONG, weekday } from "../engine/time";
-import type { PlanInput, Profile, Task } from "../engine/types";
-import { suggestFirstStep } from "../ai/firstStep";
+import type { PlanInput, Profile, Session, Task } from "../engine/types";
+import { STEP_PROMPT_MIN, suggestFirstStep } from "../ai/firstStep";
+import { quote } from "./voice";
 
 export type AskId = "week" | "dailyLimit" | "restDays" | "sleep" | "work" | "chronotype" | "reminders" | "firstStep";
 
@@ -30,8 +31,8 @@ const MIN_LIMIT = 60, MAX_LIMIT = 600;
 /** A day counts as full when less than this is left: sessions rarely add up to the limit exactly. */
 const NEAR = 45;
 
-/** After "Plan it": the daily limit when a day first becomes full, rest days when work first lands on a weekend. */
-export function askAfterAdd(inp: PlanInput, taskId: string, asked: ReadonlySet<AskId>): Ask | null {
+/** What the plan for a task makes worth asking: the daily limit when a day first becomes full, rest days when work first lands on a weekend. */
+export function askAboutPlan(inp: PlanInput, taskId: string, asked: ReadonlySet<AskId>): Ask | null {
   const p = inp.profile;
   const mine = inp.sessions.filter((s) => s.taskId === taskId && s.state === "planned" && s.start >= inp.now).sort((a, b) => a.start - b.start);
   const days = [...new Set(mine.map((s) => dayOf(s.start, p)))];
@@ -92,7 +93,7 @@ export function askLaterNight(p: Profile, all: Booking[], id: string): Ask | nul
 }
 
 /**
- * The reminders aren't helping (4.12). About the reminders, never the person. With every session reminded, HALO
+ * The reminders aren't helping. About the reminders, never the person. With every session reminded, HALO
  * switches to the first of each day by itself and says so, with a way back; when even that goes unused, it asks
  * about turning them off.
  */
@@ -103,13 +104,23 @@ export const remindAsk = (scope: "all" | "first"): Ask => ({
     : [{ label: copy.remind.keepThem }, { label: copy.remind.turnOff, remind: { off: true } }],
 });
 
+/** How long after adding a task HALO may ask something about it: "Plan it" itself is only answered with where the task went. */
+export const LATER = 60 * MIN;
+/** For how many tasks he shows what a first step is. */
+const STEP_LESSONS = 2;
+
 /**
- * After "Plan it" for a bigger task with no first step: HALO says where it went and asks for the first small step,
- * with a ready-made one to take (4.10). Asked here, not in the Add sheet, so the sheet only asks what planning needs.
+ * Some time after adding: the first small step for a bigger task that hasn't begun, the one that starts soonest, with a
+ * ready-made step to take. It only teaches: for the first two tasks, and never once the user has written a step.
  */
-export function askFirstStep(t: Task, planned: string): Ask {
+export function askFirstStep(tasks: Task[], sessions: Session[], now: number, shown: readonly string[]): Ask | null {
+  if (shown.length >= STEP_LESSONS || tasks.some((t) => t.firstStep)) return null;
+  const next = sessions.filter((x) => x.state === "planned" && x.start > now).sort((x, y) => x.start - y.start);
+  const fits = (t: Task) => !t.done && !t.doneMin && t.estimate >= STEP_PROMPT_MIN && now - t.createdAt >= LATER && !shown.includes(t.id);
+  const t = next.map((x) => tasks.find((k) => k.id === x.taskId)).find((k) => k && fits(k));
+  if (!t) return null;
   const step = suggestFirstStep(t.title, t.type);
-  return { id: "firstStep", text: `${planned} ${copy.add.stepAsk}`, options: [
+  return { id: "firstStep", text: copy.add.stepAsk(quote(t.title)), options: [
     { label: step, step: { taskId: t.id, text: step } },
     { label: copy.add.ownStep, open: `/task/${t.id}` },
     { label: copy.add.notNow },

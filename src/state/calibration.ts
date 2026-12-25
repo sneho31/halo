@@ -1,5 +1,5 @@
 /*
-  Effort calibration (task 4.2, Blueprint S7). When a task timed with the focus timer is finished, the time it
+  Effort calibration. When a task timed with the focus timer is finished, the time it
   really took is compared with the estimate. After 5 such tasks of a type, their average replaces the default
   margin for new tasks of that type. Limited to 0.6–2.5, so one odd task can't distort it.
 */

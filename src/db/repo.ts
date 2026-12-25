@@ -4,7 +4,7 @@
 */
 import { asc, eq, lt } from "drizzle-orm";
 import { addDays, dayKey } from "../engine/time";
-import type { Commitment, LateNight, Move, PlanInput, Profile, Session, Task } from "../engine/types";
+import type { Commitment, LateNight, Mine, Move, PlanInput, Profile, Session, Task } from "../engine/types";
 import { appMeta, changeItems, changeSets, commitments, profile, sessions, tasks } from "./schema";
 import type { HaloDb } from "./types";
 import { calCommitments } from "../calendar/rules";
@@ -26,7 +26,7 @@ export type Voice = "chatty" | "quiet" | "off";
 export interface Settings { profile: Profile; voice: Voice }
 
 /**
- * Modest defaults, all marked "assumed" until the user confirms them (UX principle O4). Sleep is the only time that is
+ * Modest defaults, all marked "assumed" until the user confirms them. Sleep is the only time that is
  * guessed: nobody works until they say so, and 9:00 to 17:00 is just where the hours start once they add a day.
  */
 export const DEFAULT_PROFILE: Profile = {
@@ -134,7 +134,7 @@ export function getTask(db: HaloDb, id: string): Task | undefined {
   return r ? toTask(r) : undefined;
 }
 
-/** The phone's time zone, saved with each deadline (Blueprint §6.1). */
+/** The phone's time zone, saved with each deadline. */
 export const localTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
 
 export function saveTask(db: HaloDb, t: Task, now = Date.now()): void {
@@ -200,6 +200,12 @@ export function getOverrides(db: HaloDb): Record<string, number> {
 export function setOverrides(db: HaloDb, o: Record<string, number>): void {
   setMeta(db, "overrides", JSON.stringify(o));
 }
+
+/* ---------------- the user's own reminders ---------------- */
+
+/** Kept as one small list in app_meta "mine": there are only ever a few, and the planner doesn't need them. */
+export const getMine = (db: HaloDb): Mine[] => readMeta<Mine[]>(db, "mine", [], Array.isArray);
+export const setMine = (db: HaloDb, list: Mine[]) => setMeta(db, "mine", JSON.stringify(list));
 
 /* ---------------- change sets (for Undo) ---------------- */
 
@@ -300,6 +306,7 @@ export function wipePlan(db: HaloDb): void {
     tx.delete(sessions).run();
     tx.delete(tasks).run();
     tx.delete(commitments).run();
+    setMine(tx as unknown as HaloDb, []);
   });
 }
 

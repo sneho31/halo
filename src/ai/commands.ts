@@ -1,10 +1,12 @@
 /*
-  Plan commands (task 4.13, Blueprint W13): a sentence that changes the plan instead of adding a task.
+  Plan commands: a sentence that changes the plan instead of adding a task.
   "I can't work on Sunday", "Field trip on Monday", "Date on Sunday evening", "Can't work tomorrow, use my next
-  free day" mark time as busy. "Move the report to Monday", "Do the reading tonight instead" move a session.
+  free day" mark time as busy. "Move the report to Monday" changes its deadline: HALO finds the times to work itself, so
+  a day said for a task is when it is due. "Do the reading tonight instead", "Put the report on Monday", "Move the report
+  to Monday evening" and "Move the report session to Monday" are about when to work: they move its next session.
   Pure: it only reads the sentence. What happens is decided by the engine, after a preview.
 */
-import { addDays, startOfDay } from "../engine/time";
+import { addDays, minutesOfDay, startOfDay } from "../engine/time";
 import type { Task } from "../engine/types";
 import { parseTask } from "./ruleParser";
 
@@ -14,7 +16,9 @@ export type Command =
   /** this time becomes busy; useNextFree: the next rest day becomes a working day once */
   | { kind: "block"; day: number | null; part: Part; title: string; useNextFree: boolean }
   /** move a session of the task the words point to */
-  | { kind: "move"; query: string; matches: Task[]; day: number | null; part: Part | null };
+  | { kind: "move"; query: string; matches: Task[]; day: number | null; part: Part | null }
+  /** another deadline for that task; `min`: the time of day, when one was said */
+  | { kind: "due"; query: string; matches: Task[]; day: number | null; min: number | null };
 
 const EVENTS = "date|field trip|school trip|trip|wedding|party|holiday|vacation|interview|doctor'?s appointment|dentist appointment|appointment|concert|funeral|festival|family dinner|dinner|birthday|match|game|exam|guests|visitors|flight";
 const EVENT_TITLE = (w: string) => w.replace(/'s/, "'s").replace(/^./, (c) => c.toUpperCase());
@@ -26,6 +30,12 @@ function dayIn(text: string, now: number): number | null {
   if (/\btomorrow\b/.test(t)) return addDays(startOfDay(now), 1);
   const p = parseTask(`x ${text}`, now);
   return p.deadline != null && p.deadlineState !== "missing" ? startOfDay(p.deadline - 1) : null;
+}
+
+/** The time of day the words name ("Friday 5pm"), in minutes, or null. */
+function minIn(text: string, now: number): number | null {
+  const p = parseTask(`x by ${text}`, now);
+  return p.said.time && p.deadline != null ? minutesOfDay(p.deadline) : null;
 }
 
 function partIn(text: string): Part | null {
@@ -54,12 +64,24 @@ export function parseCommand(text: string, now: number, tasks: Task[]): Command 
   const t = raw.toLowerCase().replace(/[’]/g, "'");
   if (!t) return null;
 
-  // ---- moves: "move the report to Monday", "push gym prep to tomorrow", "do the reading tonight instead"
+  // ---- the deadline: "change the deadline of the report to Tuesday", "move the report's due date to 5 Jan", "the report is now due Friday"
+  const DUE = "(?:deadline|due date)";
+  const verb = "^(?:please\\s+|can you\\s+|could you\\s+)?(?:change|move|push|shift|set|extend|make|postpone|update)\\s+";
+  const du = new RegExp(`${verb}(?:the\\s+|my\\s+)?${DUE}\\s+(?:of|for|on)\\s+(.+?)\\s+(?:to|till|until|as)\\s+(.+?)[.!]?$`).exec(t)
+    ?? new RegExp(`${verb}(.+?)(?:'s?)?\\s+${DUE}\\s+(?:to|till|until|as)\\s+(.+?)[.!]?$`).exec(t)
+    ?? /^(.+?)\s+is\s+now\s+due\s+(?:on\s+|by\s+)?(.+?)[.!]?$/.exec(t);
+  if (du) {
+    const query = du[1].replace(/^(?:the|my)\s+/, "");
+    return { kind: "due", query, matches: matchTasks(query, tasks), day: dayIn(du[2], now), min: minIn(du[2], now) };
+  }
+
+  // ---- "move the report to Monday", "push gym prep to tomorrow": the deadline; "do the reading tonight instead": a session
   const mv = /^(?:please\s+|can you\s+|could you\s+)?(?:move|push|shift|reschedule|put)\s+(.+?)\s+(?:to|till|until|onto|for|on)\s+(.+?)\s*(?:instead)?[.!]?$/.exec(t)
     ?? /^(?:let'?s\s+|i'?ll\s+|i will\s+)?do\s+(.+?)\s+((?:today|tonight|tomorrow|this (?:morning|afternoon|evening)|on\s+\w+|(?:mon|tues|wednes|thurs|fri|satur|sun)day)(?:\s+(?:morning|afternoon|evening|night))?)\s+instead[.!]?$/.exec(t);
   if (mv) {
-    const query = mv[1].replace(/^(?:the|my)\s+/, "");
-    return { kind: "move", query, matches: matchTasks(query, tasks), day: dayIn(mv[2], now), part: partIn(mv[2]) };
+    const query = mv[1].replace(/^(?:the|my)\s+/, ""), matches = matchTasks(query, tasks), day = dayIn(mv[2], now), part = partIn(mv[2]);
+    const working = part != null || /\bsessions?\b/.test(query) || !/^(?:please\s+|can you\s+|could you\s+)?(?:move|push|shift|reschedule)\b/.test(t);
+    return working ? { kind: "move", query, matches, day, part } : { kind: "due", query, matches, day, min: minIn(mv[2], now) };
   }
 
   // a sentence that says how long something takes is a task ("study for the exam by Monday, 3 hours")

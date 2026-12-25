@@ -32,7 +32,7 @@ export function warmGemma(on: boolean): void {
 }
 
 /**
- * Gemma's second look at the sentence (task 3.4). The rule parser's chips show at once; when the typing pauses, Gemma
+ * Gemma's second look at the sentence. The rule parser's chips show at once; when the typing pauses, Gemma
  * reads the same text and its answer is merged in (see refine.ts). Whatever the user changed by hand is locked.
  */
 export function useGemma(text: string, rules: Parsed | null, on: boolean, locked: Partial<Record<AiField, boolean>>): { parsed: Parsed | null; ai: AiField[]; thinking: boolean; answered: boolean } {
@@ -45,11 +45,12 @@ export function useGemma(text: string, rules: Parsed | null, on: boolean, locked
   const words = new Set(text.toLowerCase().match(/[a-z]+/g) ?? []);
   const live = new Map([...fixes].filter(([typo]) => words.has(typo)));
   const lock = useRef(locked);
-  lock.current = locked;
+  useEffect(() => { lock.current = locked; });
   const ask = !!rules && on && hasModel() && worthAsking(rules, text);
 
   useEffect(() => {
     latest = text;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- there is nothing to read any more, so the bars stop
     if (!ask || !rules) { setThinking(false); return; }
     let current = true;
     // wait for a pause in the typing (voice sends whole phrases, so it rarely waits)

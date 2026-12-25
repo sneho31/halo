@@ -15,7 +15,7 @@ import { TallPage } from "../ui/TallPage";
 import { useTheme } from "../ui/ThemeProvider";
 import { radius } from "../ui/theme";
 
-/** The weekly review (W10, R8): running totals a slow day never resets. No missed counts, no streaks. */
+/** The weekly review: running totals a slow day never resets. No missed counts, no streaks. */
 export default function Review() {
   const { c } = useTheme();
   const { week } = useLocalSearchParams<{ week?: string }>();

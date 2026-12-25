@@ -1,12 +1,12 @@
 /*
-  The second look (task 3.4): the rule parser answers at once; when Gemma is on the phone, it reads the same
+  The second look: the rule parser answers at once; when Gemma is on the phone, it reads the same
   sentence and its answer is merged in. Measured on the S22 (20 messy sentences): Gemma is better at titles and
   types, the rules are better at durations. So the rules keep every duration they understood, and Gemma fills in
   the title, the type, and a duration only where the rules had to guess. Anything the user already changed stays.
 */
 import type { TaskType } from "../engine/types";
 import { digitsFor, type GemmaAnswer } from "./gemmaFormat";
-import { parseTask, type Parsed } from "./ruleParser";
+import { parseTask, withoutRemind, type Parsed } from "./ruleParser";
 
 export type AiField = "title" | "type" | "effort";
 
@@ -90,10 +90,26 @@ export function hold(p: Parsed, last: LastLook | null, fixes: Map<string, string
   return { parsed: out, ai };
 }
 
+/**
+ * Gemma sometimes leaves the day or the length on the end of a name ("Econ CT Saturday", with Saturday already read as the
+ * date). They have boxes of their own, so they come off, with the "by" or "for" in front. Only what the rules read too.
+ */
+export function nameOnly(title: string, p: Parsed): string {
+  let t = tidy(withoutRemind(title));
+  for (let cut = true; cut;) {
+    const said = parseTask(t, 0).said;
+    const at = (Object.keys(p.said) as (keyof Parsed["said"])[]).map((k) => said[k]).find((r) => r && r[0] > 0 && !/\w/.test(t.slice(r[1])));
+    const left = at ? t.slice(0, at[0]).replace(/(?:[\s,.;:]+(?:by|before|on|due|until|for|at|about|around))*[\s,.;:]*$/i, "") : "";
+    cut = left.length >= 2;
+    if (cut) t = left;
+  }
+  return t;
+}
+
 export function merge(p: Parsed, g: GemmaAnswer, locked: Partial<Record<AiField, boolean>> = {}): { parsed: Parsed; ai: AiField[] } {
   const out: Parsed = { ...p };
   const ai: AiField[] = [];
-  const title = tidy(g.title);
+  const title = nameOnly(g.title, p);
   if (!locked.title && title.length >= 2 && title.toLowerCase() !== p.title.toLowerCase()) { out.title = title; ai.push("title"); }
   if (!locked.type && g.type !== p.type) { out.type = g.type as TaskType; ai.push("type"); }
   if (!locked.effort && p.effortState !== "solid") {

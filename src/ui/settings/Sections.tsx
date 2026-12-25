@@ -12,7 +12,7 @@ import { usePlan } from "../../state/store";
 import { AiSettings } from "../AiSettings";
 import { CalendarSettings } from "./CalendarSettings";
 import { contrast, mix } from "../color";
-import { bookings, clashesOn, daysOn, fixFor, freeOn, laterNight, lineOf, MAX_SLEEP, MIN_SLEEP, occupancy, on, overlapOn, partOn, targetsOf, upcoming, type Booking, type Clash } from "../../engine/dayClash";
+import { bookings, clashesOn, daysOn, fixFor, freeOn, isWholeDay, laterNight, lineOf, MAX_SLEEP, MIN_SLEEP, occupancy, on, overlapOn, partOn, targetsOf, upcoming, type Booking, type Clash } from "../../engine/dayClash";
 import { DayDial, dialSpan, type DialBlock } from "../dial/DayDial";
 import { span, type DialNote, type Limits } from "../dial/geometry";
 import { days, middle, noteText } from "../dial/notes";
@@ -56,6 +56,21 @@ function DayPills({ on, label, toggle }: { on: number[]; label: (d: number) => s
   );
 }
 
+/** Edit details and Remove, under an opened fixed time. */
+function FixedActions({ id, onRemove }: { id: string; onRemove: () => void }) {
+  const { c } = useTheme();
+  return (
+    <View style={s.actions}>
+      <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/fixed", params: { id } })} style={s.action}>
+        <Text style={[s.actionTxt, { color: c.primaryPress }]}>{copy.you.editDetails}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => { feel("removed"); onRemove(); }} style={s.action}>
+        <Text style={[s.actionTxt, { color: c.ink2 }]}>{copy.you.remove}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 /** Fixed times: sleep, work and everything else fixed in the week, on the dial and in a list. `pick` is the one shown first. */
 export function FixedTimes({ pick: first }: { pick?: string }) {
   const { c, mode } = useTheme();
@@ -81,6 +96,9 @@ export function FixedTimes({ pick: first }: { pick?: string }) {
   // everything booked in the week (work leaves out rest days), and what is on the day shown
   const all = bookings(p, upcoming(commitments, now), { sleep: copy.you.sleepTitle, work: copy.you.workTitle });
   const today = all.filter((b) => on(b, here));
+  // a whole day off is about the day, not a block on the ring
+  const offsOn = (d: number) => upcoming(commitments, now).filter((x) => isWholeDay(x) && (x.date ? x.date === keyOf(d) : x.days.includes(d)));
+  const offs = offsOn(day);
   const pairs = clashesOn(all, here);
 
   // colours: sleep is a quiet grey, work the brand colour, other fixed times the accent or the glow (picked by id, so a
@@ -166,7 +184,7 @@ export function FixedTimes({ pick: first }: { pick?: string }) {
   const freeMin = free.reduce((n, f) => n + Math.max(0, Math.min(f.end, 1440) - Math.max(f.start, past)), 0);
   const center = picked
     ? middle(picked.title, picked.s, picked.e)
-    : rest ? { top: WD_LONG[day], big: copy.you.restDay, sub: copy.you.restDayNote }
+    : rest || offs.length ? { top: WD_LONG[day], big: offs[0]?.title ?? copy.you.restDay, sub: copy.you.restDayNote }
     : { top: WD_LONG[day], big: fmtDur(freeMin), sub: copy.you.freeFor };
   const addNew = () => {
     // the first free hour from 8:00 on
@@ -193,13 +211,13 @@ export function FixedTimes({ pick: first }: { pick?: string }) {
     <>
       <View style={s.dayRow} accessibilityRole="tablist">
         {ORDER.map((d) => {
-          const isOn = d === day, isRest = p.restDays.includes(d), bad = clashesOn(all, { d, key: keyOf(d) }).length > 0;
+          const isOn = d === day, off = offsOn(d)[0]?.title, isRest = p.restDays.includes(d), bad = clashesOn(all, { d, key: keyOf(d) }).length > 0;
           return (
-            <Pressable key={d} accessibilityRole="tab" accessibilityLabel={WD_LONG[d] + (isRest ? `, ${copy.you.restDay.toLowerCase()}` : "")} accessibilityState={{ selected: isOn }}
+            <Pressable key={d} accessibilityRole="tab" accessibilityLabel={WD_LONG[d] + (off ? `, ${off}` : isRest ? `, ${copy.you.restDay.toLowerCase()}` : "")} accessibilityState={{ selected: isOn }}
               onPress={() => { if (!isOn) { feel("light"); goDay(d); } }}
               style={[s.dayBtn, { backgroundColor: isOn ? c.primary : "transparent", borderColor: isOn ? c.primary : c.line }]}>
               <Text style={[s.dayLetter, { color: isOn ? c.onPrimary : c.ink }]}>{WD[d].slice(0, 1)}</Text>
-              <View style={[s.restDot, { backgroundColor: bad ? c.accent : isRest ? (isOn ? c.onPrimary : c.ink3) : "transparent" }]} />
+              <View style={[s.restDot, { backgroundColor: bad ? c.accent : off || isRest ? (isOn ? c.onPrimary : c.ink3) : "transparent" }]} />
             </Pressable>
           );
         })}
@@ -211,6 +229,26 @@ export function FixedTimes({ pick: first }: { pick?: string }) {
       {later && !later.row && <View style={s.later}><LaterBed p={p} night={later.night} onPress={() => sleepLater(later)} /></View>}
 
       <SettingsCard>
+        {offs.map((x) => {
+          const on = sel === x.id;
+          return (
+            <View key={x.id} style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line }}>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => pick(x.id)} style={s.itemRow}>
+                <View style={[s.dot, { borderWidth: 2, borderColor: c.ink3 }]} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[s.itemTitle, { color: c.ink }]}>{x.title}</Text>
+                  <Text style={[s.sub, { color: c.ink2 }]}>{`${fmtSpan(x.start, x.end)} · ${copy.you.restDayNote}`}</Text>
+                </View>
+              </Pressable>
+              {on && (
+                <View style={s.panel}>
+                  <Text style={[s.sub, { color: c.ink2 }]}>{x.date ? copy.you.onlyOn(fmtDayDate(new Date(x.date + "T12:00").getTime())) : days(x.days)}</Text>
+                  <FixedActions id={x.id} onRemove={() => { setSel(null); removeCommitment(x.id); }} />
+                </View>
+              )}
+            </View>
+          );
+        })}
         {items.map((it, i) => {
           const on = sel === it.id, cm = commitments.find((x) => x.id === it.id);
           return (
@@ -267,14 +305,7 @@ export function FixedTimes({ pick: first }: { pick?: string }) {
                           }} />
                         </>
                       )}
-                      <View style={s.actions}>
-                        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/fixed", params: { id: cm.id } })} style={s.action}>
-                          <Text style={[s.actionTxt, { color: c.primaryPress }]}>{copy.you.editDetails}</Text>
-                        </Pressable>
-                        <Pressable accessibilityRole="button" onPress={() => { feel("removed"); setSel(null); removeCommitment(cm.id); }} style={s.action}>
-                          <Text style={[s.actionTxt, { color: c.ink2 }]}>{copy.you.remove}</Text>
-                        </Pressable>
-                      </View>
+                      <FixedActions id={cm.id} onRemove={() => { setSel(null); removeCommitment(cm.id); }} />
                     </>
                   ) : null}
                 </View>
@@ -296,14 +327,14 @@ export function FixedTimes({ pick: first }: { pick?: string }) {
             </View>
           );
         })}
-        {items.length === 1 && <Text style={[s.sub, { color: c.ink2, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>{rest ? copy.you.restEmpty : copy.you.noneOn(WD_LONG[day])}</Text>}
+        {items.length === 1 && !offs.length && <Text style={[s.sub, { color: c.ink2, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>{rest ? copy.you.restEmpty : copy.you.noneOn(WD_LONG[day])}</Text>}
         <Pressable accessibilityRole="button" onPress={addNew} style={[s.addFixed, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
           <Plus size={18} color={c.primaryPress} strokeWidth={2.4} /><Text style={[s.addFixedTxt, { color: c.primaryPress }]}>{copy.you.addFixed}</Text>
         </Pressable>
       </SettingsCard>
 
       <View style={{ height: 22 }} />
-      <WeekStrip all={all} keyOf={keyOf} rest={p.restDays} day={day} selected={sel} colorOf={colorOf} onDay={goDay} />
+      <WeekStrip all={all} keyOf={keyOf} rest={p.restDays} offOn={(d) => offsOn(d)[0]?.title} day={day} selected={sel} colorOf={colorOf} onDay={goDay} />
 
       <Head>{copy.you.plansTitle}</Head>
       <SettingsCard>

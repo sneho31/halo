@@ -7,28 +7,32 @@ import type { Task } from "../../engine/types";
 import { Halo } from "../../mascot/Halo";
 import { usePlan } from "../../state/store";
 import { SectionTitle } from "../../ui/kit";
-import { Screen, ScreenTitle } from "../../ui/Screen";
+import { ReminderCard } from "../../ui/ReminderCard";
+import { TallPage } from "../../ui/TallPage";
 import { TaskCard } from "../../ui/TaskCard";
 import { useTheme } from "../../ui/ThemeProvider";
+import { space } from "../../ui/theme";
 import { withClock } from "../../ui/withClock";
 
-
-/** Every task, grouped by when it's due. Tapping one opens its page. */
+/** Every task, grouped by when it's due. Tapping one opens its page, its circle finishes it. */
 function Tasks() {
   const { c } = useTheme();
-  const { now, tasks, sessions } = usePlan(useShallow((s) => ({ now: s.now, tasks: s.tasks, sessions: s.sessions })));
+  const { now, tasks, sessions, mine } = usePlan(useShallow((s) => ({ now: s.now, tasks: s.tasks, sessions: s.sessions, mine: s.mine })));
   const nextMonday = addDays(mondayOf(now), 7);
   const open = tasks.filter((t) => !t.done).sort((a, b) => a.deadline - b.deadline);
   const done = tasks.filter((t) => t.done);
   const group = (title: string, list: Task[]) => list.length > 0 && (
     <View style={s.group}>
       <SectionTitle>{title}</SectionTitle>
-      {list.map((t) => <TaskCard key={t.id} task={t} sessions={sessions} now={now} onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })} />)}
+      {list.map((t) => (
+        <TaskCard key={t.id} task={t} sessions={sessions} now={now} onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })}
+          onDone={(d) => usePlan.getState().finishTask(t.id, d)} />
+      ))}
     </View>
   );
   return (
-    <Screen header={<ScreenTitle kicker={copy.taskPage.counts(open.length, done.length)} title={copy.tabs.tasks} />}>
-      {tasks.length === 0 && (
+    <TallPage tab gap={space[4]} title={copy.tabs.tasks} sub={copy.taskPage.counts(open.length, done.length)}>
+      {tasks.length === 0 && mine.length === 0 && (
         <View style={s.empty}>
           <Halo state="hello" size={80} />
           <Text style={[s.emptyTxt, { color: c.ink2 }]}>{copy.taskPage.none}</Text>
@@ -37,8 +41,14 @@ function Tasks() {
       {group(copy.taskPage.thisWeek, open.filter((t) => !t.open && t.deadline < nextMonday))}
       {group(copy.taskPage.later, open.filter((t) => !t.open && t.deadline >= nextMonday))}
       {group(copy.taskPage.noDeadline, open.filter((t) => t.open))}
+      {mine.length > 0 && (
+        <View style={s.group}>
+          <SectionTitle>{copy.mine.section}</SectionTitle>
+          {mine.map((r) => <ReminderCard key={r.id} r={r} now={now} />)}
+        </View>
+      )}
       {group(copy.taskPage.done, done)}
-    </Screen>
+    </TallPage>
   );
 }
 

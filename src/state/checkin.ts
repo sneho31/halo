@@ -66,7 +66,7 @@ function progressOf(task: Task, today: Session[], all: Session[], now: number, i
 
 /** What an answer changes, in minutes: more (+) or less (−) to plan after today than is planned now. */
 /**
- * The last stretch: "90 % done" usually isn't (research/reports/HALO margins and progress check-in.md, R3). An answer
+ * The last stretch: "90 % done" usually isn't: people overrate how close they are. An answer
  * from 75 % up to 95 % is planned as if it were 10 points lower. A design default; the next check-in gives time back.
  */
 export const planAs = (pct: number) => (pct >= 75 && pct < 100 ? pct - 10 : pct);

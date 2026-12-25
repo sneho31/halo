@@ -6,7 +6,6 @@ import { useTheme } from "./ThemeProvider";
 /*
   Decorative art behind HALO in the header (Today: top-right corner; You: a wider version).
   Faint and away from the text, so it never hurts readability. Hidden from screen readers.
-  Same shapes as the prototype's HeroArt ("orbits" for the HALO character).
 */
 const star = (x: number, y: number, r: number) =>
   `M${x} ${y - r} Q${x} ${y} ${x + r} ${y} Q${x} ${y} ${x} ${y + r} Q${x} ${y} ${x - r} ${y} Q${x} ${y} ${x} ${y - r} Z`;

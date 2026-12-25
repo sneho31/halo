@@ -1,12 +1,12 @@
 /*
-  Applying plan commands (task 4.14, Blueprint W13). A day change becomes a one-off busy time (and, if asked, the
+  Applying plan commands. A day change becomes a one-off busy time (and, if asked, the
   next rest day becomes a working day once). A move puts the task's next session at a free time on the day asked
   for, pinned. Every function here has a preview that writes nothing, so the user sees what will happen first.
 */
 import type { Part } from "../ai/commands";
 import { getOverrides, loadPlanInput, setOverrides } from "../db/repo";
 import type { HaloDb } from "../db/types";
-import { busyIntervalsFor, dayCapacity, diffPlans, FREEZE_MIN, isActive, moveSlots, ownShort, planAll, unpinInside, type Slot } from "../engine/planner";
+import { busyIntervalsFor, dayCapacity, diffPlans, FREEZE_MIN, isActive, moveSlots, ownHoursFirst, ownShort, planAll, unpinInside, type Slot } from "../engine/planner";
 import { addDays, dayKey, MIN, minutesOfDay, startOfDay, weekday } from "../engine/time";
 import type { Commitment, Move, PlanInput, Session } from "../engine/types";
 import { addCommitment, moveSessionTo, newCommitmentId, type AddResult } from "./service";
@@ -36,8 +36,9 @@ export function previewBlock(input: PlanInput, c: Commitment, useNextFree: boole
   const rest = useNextFree ? nextRestDay(input, day) : null;
   const overrides = rest != null ? { ...input.overrides, [dayKey(rest)]: input.profile.dailyLimit } : input.overrides;
   const busy = busyIntervalsFor(c, input.now);
-  const r = planAll({ ...input, overrides, commitments: [...input.commitments, c], sessions: unpinInside(input.sessions, busy) }, { keepExisting: true });
-  return { moves: diffPlans(input.sessions, r.sessions, input.tasks, input.now, busy), restDay: rest, unplaced: input.tasks.reduce((a, t) => a + (t.done || t.open ? 0 : ownShort(t, r.sessions)), 0) };
+  const next = { ...input, overrides, commitments: [...input.commitments, c], sessions: unpinInside(input.sessions, busy) };
+  const r = ownHoursFirst(next, planAll(next, { keepExisting: true }));
+  return { moves: diffPlans(input.sessions.filter((s) => !r.gone.has(s.id)), r.sessions, input.tasks, input.now, busy), restDay: rest, unplaced: input.tasks.reduce((a, t) => a + (t.done || t.open ? 0 : ownShort(t, r.sessions)), 0) };
 }
 
 /** Make the time busy (the user already saw the preview, so it's applied). */

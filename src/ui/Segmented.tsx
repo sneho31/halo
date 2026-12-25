@@ -44,7 +44,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
       onLayout={(e) => setW(e.nativeEvent.layout.width - 8)}
       style={[s.wrap, { backgroundColor: c.surfaceSunk }]}
     >
-      {/* dark themes have no shadows, and the thumb's fill is close to the track's: an outline of at least 3:1 marks the choice (found on the S22, 9 Dec) */}
+      {/* dark themes have no shadows, and the thumb's fill is close to the track's: an outline of at least 3:1 marks the choice */}
       {w > 0 && <Animated.View testID={`seg-thumb-${label}`} style={[s.thumb, { width: seg, backgroundColor: c.flat ? c.surfaceTint : c.surface, borderColor: c.flat ? c.lineStrong : c.line, borderWidth: c.flat ? 1.5 : StyleSheet.hairlineWidth }, thumb]} />}
       {options.map((o, idx) => {
         const on = o.id === value;

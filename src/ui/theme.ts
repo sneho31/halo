@@ -1,5 +1,5 @@
 /*
-  HALO design tokens: Calm Teal, from the approved prototype design, and five more colour themes built from it.
+  HALO design tokens: Calm Teal, and two more colour themes built from it.
   Three modes: light, dark (teal-charcoal, tonal surfaces) and pitch black (AMOLED black, monochrome).
   Screens only read tokens, so a theme is just another `Palette` per mode.
 */
@@ -51,7 +51,7 @@ const light: Palette = {
 };
 
 /**
-  Dark: a calm teal-charcoal, not pure black (research 2026-12-04: Material dark theme, dark-mode practice).
+  Dark: a calm teal-charcoal, not pure black, after Material's dark theme.
   Depth comes from lighter surfaces (page < card < tint), not shadows; the brand colours are softened so they don't
   vibrate on dark; text is off-white with three steps of emphasis. Every text pair is at least 4.5:1 (hints 6:1).
 */
@@ -108,7 +108,7 @@ interface Seed {
 const TEAL = hueOf(light.primary);
 
 /**
-  A theme from a few hand-picked colours (the prototype's themes, 2026-11-26): the brand colours are set, and every
+  A theme from a few hand-picked colours: the brand colours are set, and every
   grey is Calm Teal's grey turned to the theme's hue, so lightness (and contrast) stays as Calm Teal's.
 */
 function build(t: Seed): Record<"light" | "dark", Palette> {
@@ -199,9 +199,9 @@ export const type = {
 /** 4-point spacing steps. */
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 10: 40, screen: 20 } as const;
 export const radius = { xs: 6, sm: 10, md: 14, lg: 20, xl: 28, full: 999 } as const;
-/** Minimum touch target: 48 dp (QA decision 6: chips and small buttons are 48 dp tall, not 36). */
 /** How strongly something already done still shows: today's finished sessions, the week's finished tasks. */
 export const FADED = 0.62;
 
+/** Minimum touch target: 48 dp, chips and small buttons too. */
 export const TOUCH = 48;
 export const motion = { fast: 120, base: 220, slow: 340 } as const;

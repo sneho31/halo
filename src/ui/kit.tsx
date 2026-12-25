@@ -12,12 +12,12 @@ import { radius, TOUCH } from "./theme";
 
 type IconT = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 
-/** A choice pill (36 px look, 48 dp tap area). Pressed = filled teal. */
-export function Pill({ children, pressed, onPress }: { children: ReactNode; pressed?: boolean; onPress?: () => void }) {
+/** A choice pill (36 px look, 48 dp tap area). Pressed = filled teal. `tight`: a little narrower, for three in a row. */
+export function Pill({ children, pressed, onPress, tight }: { children: ReactNode; pressed?: boolean; onPress?: () => void; tight?: boolean }) {
   const { c } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: !!pressed }} onPress={onPress} hitSlop={6}
-      style={[s.pill, { borderColor: pressed ? c.primary : c.line, backgroundColor: pressed ? c.primary : c.surface }]}>
+      style={[s.pill, tight && s.tight, { borderColor: pressed ? c.primary : c.line, backgroundColor: pressed ? c.primary : c.surface }]}>
       <Text style={[s.pillTxt, { color: pressed ? c.onPrimary : c.ink }]}>{children}</Text>
     </Pressable>
   );
@@ -87,8 +87,9 @@ export function Stepper({ value, onMinus, onPlus, canMinus = true, canPlus = tru
 
 const s = StyleSheet.create({
   pill: { minHeight: 36, justifyContent: "center", paddingHorizontal: 14, borderRadius: radius.full, borderWidth: 1.5 },
+  tight: { paddingHorizontal: 12 },
   pillTxt: { fontSize: 13.5, fontFamily: "PlusJakartaSans_600SemiBold" },
-  // QA decision 6: chips are 48 dp tall (the Android touch rule), not 36
+  // 48 dp tall: Android's rule for touch targets
   chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: TOUCH, paddingHorizontal: 12, borderRadius: radius.sm, borderWidth: 1.5 },
   chipTxt: { fontSize: 13.5, fontFamily: "PlusJakartaSans_600SemiBold" },
   chipNote: { fontSize: 13.5, fontFamily: "PlusJakartaSans_500Medium" },
@@ -178,7 +179,7 @@ function Toggle({ on }: { on: boolean }) {
 }
 const TG = { w: 64, h: 36, pad: 4, thumb: 28, travel: 64 - 28 - 8 - 2 } as const;
 
-/** "assumed": this value is HALO's default until the user confirms it (UX principle O4). */
+/** "assumed": this value is HALO's default until the user confirms it. */
 export function AssumedTag() {
   const { c } = useTheme();
   return (

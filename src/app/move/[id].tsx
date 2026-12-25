@@ -13,7 +13,7 @@ import { Button } from "../../ui/Button";
 import { useTheme } from "../../ui/ThemeProvider";
 import { radius, TOUCH } from "../../ui/theme";
 
-/** Move one session (task 3.8): HALO's best slot first, or any free time the user picks (pinned there). */
+/** Move one session: HALO's best slot first, or any free time the user picks (pinned there). */
 export default function MoveSheet() {
   const { c } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();

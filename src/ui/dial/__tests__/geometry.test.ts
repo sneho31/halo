@@ -167,6 +167,21 @@ describe("dial geometry", () => {
       expect(long[1].endsWith("…")).toBe(true);
     });
 
+    it("never cuts a long word: near the top it reaches in over the ring, beside the ring it breaks (the phone showed Electro…, 24 Dec)", () => {
+      const [top, side] = layoutLabels([
+        { id: "night", s: 21 * 60, e: 25 * 60, text: "Electronics" },
+        { id: "evening", s: 17 * 60, e: 19 * 60, text: "Electronics" },
+      ]);
+      expect(top.lines).toEqual(["Electronics"]);
+      expect(Math.hypot(top.x - C, Math.abs(top.y - C) - 11)).toBeGreaterThan(R + 14);   // clear of the ring
+      expect(side.lines).toEqual(["Electro-", "nics"]);
+    });
+
+    it("a name at the top doesn't push one at the bottom out of the picture", () => {
+      const [low] = layoutLabels([{ id: "m", s: 14 * 60, e: 15 * 60, text: "Team meeting" }, { id: "e", s: 21 * 60, e: 25 * 60, text: "Electronics" }]);
+      expect(low.y + 18).toBeLessThanOrEqual(VIEW.y + VIEW.h);
+    });
+
     it("puts names on the side of their block and keeps them apart", () => {
       const out = layoutLabels([
         { id: "a", s: 9 * 60, e: 10 * 60, text: "A" },

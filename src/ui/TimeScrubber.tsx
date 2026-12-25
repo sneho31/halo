@@ -72,7 +72,7 @@ export function TimeScrubber({ label, value: given, onChange: report, onMove, se
     if (span ? target.current === value : wrapDay(target.current) === wrapDay(value)) return;
     target.current = span ? value : nearestTurn(target.current, value);
     pos.value = withSpring(target.current, SPRING);
-  }, [value, pos, landed]);
+  }, [value, pos, landed, span]);
 
   const land = (to0: number) => {
     const to = span ? Math.min(hi, Math.max(0, to0)) : to0;

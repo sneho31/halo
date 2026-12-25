@@ -8,7 +8,6 @@ import type { HaloDb } from "../../db/types";
 let mockDb: HaloDb;
 jest.mock("../../db/client", () => ({ getDb: () => mockDb, initDb: async () => {} }));
 
-/* eslint-disable import/first */
 import { calendarBlocks, getMeta, listSessions, loadPlanInput, setMeta } from "../../db/repo";
 import { isActive } from "../../engine/planner";
 import { problems } from "../../engine/testing/invariants";

@@ -10,7 +10,7 @@ import type { HaloDb } from "../../db/types";
 let mockDb: HaloDb;
 jest.mock("../../db/client", () => ({ getDb: () => mockDb, initDb: async () => {} }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
-jest.mock("../../state/notify", () => ({ setupNotifications: async () => {}, syncReminders: async () => {} }));
+jest.mock("../../state/notify", () => ({ setupNotifications: async () => {}, syncReminders: async () => {}, notifyAllowed: async () => true }));
 jest.mock("../../mascot/Halo", () => ({ Halo: () => null }));   // tested on his own; drawing every frame takes a minute here
 /** what a swipe on the field does (the finger itself needs the phone) */
 let mockSwipe: { enabled: boolean; onDeactivate: (e: { translationX: number; velocityX: number; canceled?: boolean }) => void };
@@ -24,7 +24,6 @@ jest.mock("../TimeScrubber", () => {
 });
 jest.mock("../BottomBar", () => ({ LessonBar: () => null, sayVoiceProblem: () => {} }));
 
-/* eslint-disable import/first */
 import { getMeta, listCommitments, listTasks, setMeta } from "../../db/repo";
 import { addDays, startOfDay } from "../../engine/time";
 import { travelTo } from "../../state/clock";
@@ -103,6 +102,33 @@ test("the name is shown whole, however long it is", async () => {
   await open();
   await type("Prepare slides for the marketing meeting by Friday, 3 hours");
   expect(within(box(/^What:/)).getByText("Prepare slides for the marketing meeting").props.numberOfLines).toBeUndefined();
+});
+
+test("a tap on What fixes the name in its box: it stays while they write on, and is what gets planned", async () => {
+  await open();
+  await type("Econ CT");
+  await tap("What: Econ CT");
+  const box = () => screen.getByLabelText("Name of the task");
+  expect(box().props.value).toBe("Econ CT");
+  await fireEvent.changeText(box(), "Economics class test ");
+  await fireEvent(box(), "blur");
+  await type("Econ CT Saturday 2h");   // a day and a length: about the same task
+  expect(screen.getByRole("button", { name: "What: Economics class test" })).toBeOnTheScreen();
+  await tap("Plan it");
+  expect(listTasks(mockDb)[0]).toMatchObject({ title: "Economics class test", estimate: 120 });
+});
+
+test("a name left empty goes back to the one he read, and another sentence starts with its own", async () => {
+  await open();
+  await type("Econ CT Saturday 2h");
+  await tap("What: Econ CT");
+  await fireEvent.changeText(screen.getByLabelText("Name of the task"), " ");
+  await fireEvent(screen.getByLabelText("Name of the task"), "blur");
+  await tap("What: Econ CT");
+  await fireEvent.changeText(screen.getByLabelText("Name of the task"), "Economics");
+  await fireEvent(screen.getByLabelText("Name of the task"), "blur");
+  await type("Call mum tomorrow");
+  expect(screen.getByRole("button", { name: "What: Call mum" })).toBeOnTheScreen();
 });
 
 test("while a name is being typed he waits; Plan it too early only points at what is missing", async () => {
@@ -212,12 +238,25 @@ test("a due time is typed too, and midnight is the end of that day", async () =>
   await open();
   await type("Finish report by Friday, 3 hours");
   await tap(/^By when/);
+  await tap(/^Due time/); await tap("Type the time");
   await fireEvent.changeText(screen.getByLabelText("Due time"), "5:30");
+  await tap("OK");
   expect(box(/^By when: Fri 25 Dec, By 5:30 PM/)).toBeTruthy();
+  await tap(/^Due time/); await tap("Type the time");
   await fireEvent.changeText(screen.getByLabelText("Due time"), "12:00");
   await tap("Due time, PM");   // 12:00 AM
+  await tap("OK");
   await tap("Plan it");
   expect(listTasks(mockDb)[0].deadline).toBe(new Date(2026, 11, 25, 23, 59).getTime());
+});
+
+test("any other day is picked on the calendar and written into the sentence", async () => {
+  await open();
+  await type("Finish report");
+  await tap("Pick a date");
+  await tap("Next month"); await tap("Tue 5 Jan"); await tap("OK");
+  expect(said()).toBe("Finish report by 5 Jan ");
+  expect(box(/^By when: Tue 5 Jan/)).toBeTruthy();
 });
 
 test("a sentence that changes the plan shows what will happen instead of the boxes", async () => {
@@ -311,7 +350,7 @@ test("when it doesn't all fit, only the answer to Plan it is left: the task can'
 test("a rest day that isn't enough by itself still helps: the card goes on with what is left", async () => {
   usePlan.getState().updateProfile({ restDays: [5] }, ["restDays"]);
   await open();
-  await type("Write the grant report by Saturday, 30 hours");
+  await type("Write the grant report by Saturday, 38 hours");
   await tap("Plan it");
   const use = async (name: RegExp) => { await fireEvent.press(screen.getByRole("radio", { name })); await tap("Use this option"); };
   await use(/^Work 4\sh on Friday/);
@@ -322,4 +361,51 @@ test("a rest day that isn't enough by itself still helps: the card goes on with 
   await use(/^Plan what fits for now/);
   expect(done).toHaveBeenCalledTimes(1);
   expect(usePlan.getState().halo!.text.replace(/\u00a0/g, " ")).toContain(left);
+});
+
+const mine = () => usePlan.getState().mine.map(({ title, at, lead }) => [title, new Date(at).toString().slice(0, 21), lead]);
+
+test("'Remind me to …' sets a reminder, not a task: a name, a day and a time", async () => {
+  await open();
+  await type("Remind me to call the bank on 27th dec 11am");
+  asks("I'll remind you Sun\u00a027\u00a0Dec at 11\u00a0AM.");
+  expect(box(/^What: Call the bank/)).toBeTruthy();
+  expect(box(/^Day: Sun 27 Dec/)).toBeTruthy();
+  expect(box(/^Time: 11:00/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Urgent" })).toBeNull();
+  await tap("15 min before");
+  await tap("Set reminder");
+  expect(done).toHaveBeenCalledWith(null);
+  expect([mine(), listTasks(mockDb), usePlan.getState().sessions]).toEqual([[["Call the bank", "Sun Dec 27 2026 11:00", 15]], [], []]);
+});
+
+test("somewhere to be: an hour before is offered first", async () => {
+  await open();
+  await type("Remind me to attend my UGA on 27th dec 11am");
+  asks("I'll remind you Sun\u00a027\u00a0Dec at 10\u00a0AM. That's 1 h before.");
+  await tap("Set reminder");
+  expect(mine()).toEqual([["Attend my UGA", "Sun Dec 27 2026 11:00", 60]]);
+});
+
+test("any task can be made a reminder with the button; without a time he asks for one, and only offers times still to come", async () => {
+  await open();
+  await type("Water the plants today");
+  await tap("Set as a reminder");
+  asks("What time is the reminder for?");
+  expect(screen.queryByRole("button", { name: "12\u00a0PM" })).toBeNull();   // it is 2 PM
+  await tap("Set reminder");
+  expect(mine()).toEqual([]);   // no time yet
+  await tap("6\u00a0PM");
+  await tap("Set reminder");
+  expect(mine()).toEqual([["Water the plants", "Tue Dec 22 2026 18:00", 0]]);
+  expect(listTasks(mockDb)).toEqual([]);
+});
+
+test("the button can be turned off again: then it is a task like any other", async () => {
+  await open();
+  await type("Remind me to water the plants tomorrow at 9am");
+  await tap("Set as a reminder");
+  asks("How long will it take in total?");
+  await tap("Plan it");
+  expect([mine(), listTasks(mockDb).map((t) => t.title)]).toEqual([[], ["Water the plants"]]);
 });
