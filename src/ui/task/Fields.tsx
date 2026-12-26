@@ -4,6 +4,7 @@ import * as copy from "../../copy";
 import { useKeepAbove } from "../KeyboardScroll";
 import { useTheme } from "../ThemeProvider";
 import { TOUCH } from "../theme";
+import { typingColors } from "../typing";
 import { useLeaveWithKeyboard } from "../TimeInput";
 
 type Input = ComponentRef<typeof TextInput>;
@@ -43,7 +44,7 @@ function NumberBox({ label, unit, value, onNumber }: { label: string; unit: stri
   return (
     <Pressable accessible={false} focusable={false} onPress={() => input.current?.focus()} style={[s.box, s.number, { borderColor: focused ? c.primary : c.lineStrong, backgroundColor: c.surface }]}>
       <TextInput ref={input} value={draft ?? String(value)} onChangeText={(t) => setDraft(t.replace(/\D/g, ""))} keyboardType="number-pad" maxLength={3} selectTextOnFocus returnKeyType="done" submitBehavior="blurAndSubmit"
-        accessibilityLabel={label} selectionColor={c.primary}
+        accessibilityLabel={label} {...typingColors(c)}
         onFocus={() => { setFocused(true); if (input.current) keepAbove(input.current); }} onBlur={() => { setFocused(false); done(); }}
         style={[s.digits, { color: c.ink }, NO_OUTLINE]} />
       <Text style={[s.unit, { color: c.ink2 }]}>{unit}</Text>

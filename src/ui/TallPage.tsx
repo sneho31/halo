@@ -5,11 +5,12 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { barHeight } from "./barSize";
+import { barAndRing, barHeight } from "./barSize";
 import { KeyboardScroll } from "./KeyboardScroll";
 import { startLine } from "./reach";
 import { useTheme } from "./ThemeProvider";
 import { space, TOUCH, type } from "./theme";
+import { useScreenReader } from "./useScreenReader";
 
 const BAR = 56;
 
@@ -24,6 +25,7 @@ export function TallPage({ title, sub, folded, tab, gap, children }: {
   const { c, mode } = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const reader = useScreenReader();
   const low = insets.top + BAR, tall = Math.max(low, startLine(height)), fold = tall - low;
   const y = useSharedValue(folded ? fold : 0);
   const gone = [0, fold];
@@ -35,6 +37,27 @@ export function TallPage({ title, sub, folded, tab, gap, children }: {
   }));
   const small = useAnimatedStyle(() => ({ opacity: interpolate(y.get(), [fold * 0.6, fold], [0, 1], Extrapolation.CLAMP) }));
   const line = useAnimatedStyle(() => ({ opacity: interpolate(y.get(), [fold, fold + 8], [0, 1], Extrapolation.CLAMP) }));
+  const back = !tab && <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={s.back}><ArrowLeft size={22} color={c.ink} /></Pressable>;
+  // A screen reader scrolls only until something is on the page and doesn't see what lies over it. So then nothing does:
+  // the name stays in its small bar, and the page fills what is between that and the bottom bar.
+  if (reader) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        <StatusBar style={mode === "light" ? "dark" : "light"} />
+        <View style={{ height: low, borderBottomWidth: 1, borderBottomColor: c.line }}>
+          <View style={[s.bar, tab && { paddingHorizontal: space.screen }]}>
+            {back}
+            <Text accessibilityRole="header" numberOfLines={1} style={[s.small, { color: c.ink }]}>{title}</Text>
+          </View>
+        </View>
+        <KeyboardScroll style={tab && { marginBottom: barAndRing(insets.bottom) }}
+          contentContainerStyle={{ paddingTop: space[4], paddingHorizontal: space.screen, paddingBottom: tab ? space[4] : insets.bottom + 32, gap }}>
+          {sub && <Text style={[s.sub, { color: c.ink2 }]}>{sub}</Text>}
+          {children}
+        </KeyboardScroll>
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={mode === "light" ? "dark" : "light"} />
@@ -48,7 +71,7 @@ export function TallPage({ title, sub, folded, tab, gap, children }: {
           {sub && <Text style={[s.sub, { color: c.ink2 }]}>{sub}</Text>}
         </Animated.View>
         <View pointerEvents="box-none" style={[s.bar, tab && { paddingHorizontal: space.screen }]}>
-          {!tab && <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={s.back}><ArrowLeft size={22} color={c.ink} /></Pressable>}
+          {back}
           <Animated.Text aria-hidden numberOfLines={1} style={[s.small, { color: c.ink }, small]}>{title}</Animated.Text>
         </View>
         <Animated.View pointerEvents="none" style={[s.line, { backgroundColor: c.line }, line]} />

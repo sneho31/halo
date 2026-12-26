@@ -7,6 +7,7 @@ import { useKeepAbove } from "./KeyboardScroll";
 import { useTheme } from "./ThemeProvider";
 import { isWhole, readTime, typeTime, type How } from "./timeText";
 import { radius } from "./theme";
+import { typingColors } from "./typing";
 
 type Took = "nothing" | "taken" | "refused";
 /** Takes in the time that is still being typed. Only one box has the keyboard, so one is enough. */
@@ -103,7 +104,7 @@ export function TimeInput({ label, labelId, value, onTime, large, active, onActi
     <>
       <TextInput
         ref={input} value={shown} onChangeText={change} keyboardType="number-pad" autoComplete="off" selectTextOnFocus
-        maxFontSizeMultiplier={MAX_SCALE} accessibilityLabelledBy={labelId} accessibilityLabel={Platform.OS === "ios" ? label : undefined} selectionColor={c.primary}
+        maxFontSizeMultiplier={MAX_SCALE} accessibilityLabelledBy={labelId} accessibilityLabel={Platform.OS === "ios" ? label : undefined} {...typingColors(c)}
         returnKeyType={onNext ? "next" : "done"} submitBehavior={onNext ? "submit" : "blurAndSubmit"} onSubmitEditing={onNext}
         onFocus={() => { setFocused(true); onActive?.(); if (input.current) keepAbove(input.current); }}
         onBlur={() => { setFocused(false); take(draft); }}

@@ -8,6 +8,7 @@ import { snap } from "../motion";
 import { SignalLoader } from "../SignalLoader";
 import { useTheme } from "../ThemeProvider";
 import { radius } from "../theme";
+import { typingColors } from "../typing";
 
 /** `ok`: known. `guess`: HALO's own. `ask`: the one he is asking about now. `empty`: still to come. */
 export interface Box {
@@ -72,7 +73,7 @@ function OneBox({ b, flex, open, nudged, naming, nameInput, onPress }: { b: Box;
     <Animated.View style={[{ flex }, move]}>
       <View style={[s.box, { backgroundColor: c.surface, borderColor: c.primary }]}>
         <Text numberOfLines={1} style={[s.small, { color: c.ink2 }]}>{b.name}</Text>
-        <TextInput ref={nameInput} autoFocus multiline submitBehavior="blurAndSubmit" returnKeyType="done" accessibilityLabel={copy.addAsk.editName} selectionColor={c.primary}
+        <TextInput ref={nameInput} autoFocus multiline submitBehavior="blurAndSubmit" returnKeyType="done" accessibilityLabel={copy.addAsk.editName} {...typingColors(c)}
           value={naming.value} onChangeText={(t) => naming.onChange(t.replace(/\n/g, " "))} onBlur={naming.onDone}
           style={[s.big, s.name, { color: c.ink }, Platform.OS === "web" && ({ outlineStyle: "none" } as object)]} />
       </View>

@@ -4,16 +4,32 @@ What changed for people who use HALO, newest first. Versions follow [Semantic Ve
 
 ## Unreleased
 
+## 1.2.0 (2026-12-26)
+
 ### Added
-- A bar offers to restart HALO when a new version has been downloaded, and the You page shows the version with a button to check for a newer one.
+- **A new HALO**: round, with a crooked halo and ten moods, small pen marks beside him, an opening animation, and a new app icon and splash screen.
+- "I can work today" on a rest day: HALO plans your open tasks for today.
 - "Did you do these sessions?": after a new due date or length, HALO asks about the task's sessions from earlier today that aren't marked done, and plans that work again.
+- Reminders for things that aren't tasks, such as "remind me to call the bank on Monday at 10".
+- Dates and times can be picked from a calendar and a clock, or typed.
+- "Move the report to Tuesday" changes the due date.
+- "Mark done" on every card on the Tasks page.
+- A bar offers to restart HALO when a new version has been downloaded, and the You page shows the version with a button to check for a newer one.
 
 ### Changed
+- After "Plan it", HALO says one line and asks nothing. His questions wait for a later visit.
+- When a task doesn't fit, the extra margin gives way first, and HALO sums up which sessions would move.
 - Page titles and HALO's questions stand on top; everything you touch starts nearer the middle, within reach of your thumb.
 - HALO always shows and always asks. The Chatty, Quiet and Off setting is gone.
 - Finished tasks are faded on the Tasks page too.
 
 ### Fixed
+- Reminders could come minutes late, or up to an hour for ones set further ahead. They now come on time, also with HALO closed.
+- In Pitch black, renaming a task hid its name behind the selection.
+- The cursor disappeared inside highlighted words when adding a task.
+- With TalkBack on, tasks could sit behind the bottom bar or under the page title, where a tap missed them.
+- "Move AI CT to Tuesday" didn't find tasks with short names.
+- The free time card counts only the time that is really left before bed.
 - A 20-minute task was planned as 15 minutes. A length is now rounded up to the next quarter hour, never down.
 - The Now card said "Back to focus" when the focus timer had never been started.
 

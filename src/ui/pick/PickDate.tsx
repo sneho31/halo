@@ -7,6 +7,7 @@ import { feel } from "../feel";
 import { readDate } from "../task/typed";
 import { useTheme } from "../ThemeProvider";
 import { TOUCH } from "../theme";
+import { typingColors } from "../typing";
 import { monthGrid, monthOf } from "./face";
 import { NO_OUTLINE, Popup } from "./Popup";
 
@@ -41,7 +42,7 @@ export function PickDate({ title, value, now, onPick, onClose }: { title: string
       <Text style={[s.big, { color: day == null ? c.ink3 : c.ink }]}>{day == null ? copy.pick.noDay : fmtDayDate(day)}</Text>
       {typing ? (
         <TextInput autoFocus value={text} onChangeText={(t) => { setText(t); setProblem(null); }} onSubmitEditing={ok} autoCorrect={false} returnKeyType="done"
-          placeholder={copy.taskPage.dateExample} placeholderTextColor={c.ink3} accessibilityLabel={title} selectionColor={c.primary}
+          placeholder={copy.taskPage.dateExample} placeholderTextColor={c.ink3} accessibilityLabel={title} {...typingColors(c)}
           style={[s.type, { color: c.ink, borderColor: c.primary }, NO_OUTLINE]} />
       ) : (
         <>

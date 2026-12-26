@@ -1,5 +1,7 @@
-import { contrast } from "../color";
+import { Platform } from "react-native";
+import { contrast, mix } from "../color";
 import { PALETTES, THEME_KEYS, paletteFor, type Mode } from "../theme";
+import { SELECTED, UNDERSTOOD, typingColors, wordTint } from "../typing";
 
 test("contrast follows WCAG: black on white is 21:1, a colour on itself is 1:1", () => {
   expect(contrast("#000000", "#FFFFFF")).toBeCloseTo(21, 1);
@@ -28,4 +30,25 @@ test("every colour theme keeps the same pairs readable, in light and dark, plus 
     expect({ theme, mode, ok: contrast(c.primary, c.surface) >= 3 }).toMatchObject({ ok: true });
     if (mode !== "black") expect({ theme, mode, ok: contrast(c.accentPale, c.heroA) >= 4.5 && contrast(c.onRiskHero, c.heroA) >= 4.5 }).toMatchObject({ ok: true });
   }
+});
+
+test("selected text and highlighted words stay readable while typing, in every theme", () => {
+  for (const theme of THEME_KEYS) for (const mode of ["light", "dark", "black"] as Mode[]) {
+    const c = paletteFor(theme, mode);
+    for (const under of [c.bg, c.surface]) {
+      const word = mix(under, c.primary, UNDERSTOOD);
+      const text = [[c.ink, mix(under, c.primary, SELECTED)], [c.onPrimarySoft, word]];
+      for (const [fg, bg] of text) expect({ theme, mode, fg, bg, ok: contrast(fg, bg) >= 4.5 }).toMatchObject({ ok: true });
+    }
+  }
+});
+
+test("on Android the selection and the highlight are see-through and the cursor is solid", () => {
+  const os = Platform.OS;
+  Platform.OS = "android";
+  try {
+    const c = PALETTES.black, t = typingColors(c);
+    for (const see of [t.selectionColor, wordTint(c)]) expect(see).toMatch(/^#[0-9A-F]{6}[0-9a-f]{2}$/i);
+    expect(t.cursorColor).toBe(c.primary);
+  } finally { Platform.OS = os; }
 });
