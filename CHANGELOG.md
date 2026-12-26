@@ -27,6 +27,7 @@ What changed for people who use HALO, newest first. Versions follow [Semantic Ve
 - Reminders could come minutes late, or up to an hour for ones set further ahead. They now come on time, also with HALO closed.
 - In Pitch black, renaming a task hid its name behind the selection.
 - The cursor disappeared inside highlighted words when adding a task.
+- With TalkBack on, tasks could sit behind the bottom bar or under the page title, where a tap missed them.
 - "Move AI CT to Tuesday" didn't find tasks with short names.
 - The free time card counts only the time that is really left before bed.
 - A 20-minute task was planned as 15 minutes. A length is now rounded up to the next quarter hour, never down.

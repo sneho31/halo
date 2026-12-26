@@ -8,12 +8,13 @@ import { headDrop, headIn, mixHex, sheetLeft } from "../launch/scenes";
 import { offerSheet, SLIDE, splashColor, stage } from "../launch/stage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
-import { barHeight } from "./barSize";
+import { barAndRing, barHeight } from "./barSize";
 import { usePlan } from "../state/store";
 import { HaloFace } from "./HaloBubble";
 import { HeroArt } from "./HeroArt";
 import { snap } from "./motion";
 import { useTheme } from "./ThemeProvider";
+import { useScreenReader } from "./useScreenReader";
 import { radius, space, TOUCH, type } from "./theme";
 
 /*
@@ -31,6 +32,7 @@ export function Screen({ hero, header, minibar, minibarAfter = 0, scrollRef, chi
   const [mini, setMini] = useState(false);
   const headH = useRef(0);
   const flat = c.flat;
+  const reader = useScreenReader();
 
   const hide = -(insets.top + 64);   // fully above the screen, status bar included
   const miniStyle = useAnimatedStyle(() => ({ transform: [{ translateY: snap(mini ? 0 : hide) }] }));
@@ -58,6 +60,9 @@ export function Screen({ hero, header, minibar, minibarAfter = 0, scrollRef, chi
       <StatusBar style="light" />
       <ScrollView
         ref={scrollRef}
+        // A screen reader scrolls only until something is on the page and doesn't see what lies over it. So then nothing does:
+        // the page starts under the status bar, has no slim bar on top, and ends above the bottom bar.
+        style={reader && { marginTop: insets.top, marginBottom: barAndRing(insets.bottom) }}
         contentContainerStyle={{ flexGrow: 1 }}
         scrollEventThrottle={32}
         onScroll={(e) => {
@@ -70,7 +75,7 @@ export function Screen({ hero, header, minibar, minibarAfter = 0, scrollRef, chi
       >
         <Animated.View
           onLayout={(e) => { headH.current = e.nativeEvent.layout.height; }}
-          style={[s.header, { paddingTop: insets.top + space[3] }, // pitch black: the header has no visible edge, so the room for the lifted body would be an empty gap
+          style={[s.header, { paddingTop: (reader ? 0 : insets.top) + space[3] }, // pitch black: the header has no visible edge, so the room for the lifted body would be an empty gap
           { paddingBottom: c.heroA === c.bg ? 26 : hero === "you" ? 40 + 26 : 34 + 26 }, opens && headStyle]}
         >
           <HeroBackground flat={flat} />
@@ -78,14 +83,14 @@ export function Screen({ hero, header, minibar, minibarAfter = 0, scrollRef, chi
           {hero === "you" && <HeroArt wide width={width} />}
           {header}
         </Animated.View>
-        <Animated.View ref={sheet} collapsable={false} style={[s.body, { backgroundColor: c.bg, paddingBottom: barHeight(insets.bottom) + space[4] }, s.lifted, opens && sheetStyle]}>
+        <Animated.View ref={sheet} collapsable={false} style={[s.body, { backgroundColor: c.bg, paddingBottom: (reader ? 0 : barHeight(insets.bottom)) + space[4] }, s.lifted, opens && sheetStyle]}>
           {children}
         </Animated.View>
       </ScrollView>
 
       {/* the status bar area turns solid once something scrolls under it */}
-      <View pointerEvents="none" style={[s.statusFill, { height: insets.top, backgroundColor: c.heroA, opacity: scrolled ? 1 : 0 }]} />
-      {minibar && (
+      <View pointerEvents="none" style={[s.statusFill, { height: insets.top, backgroundColor: c.heroA, opacity: scrolled || reader ? 1 : 0 }]} />
+      {minibar && !reader && (
         <Animated.View style={[s.mini, { top: insets.top, backgroundColor: c.heroA }, miniStyle]} pointerEvents={mini ? "auto" : "none"}>
           {minibar}
         </Animated.View>
