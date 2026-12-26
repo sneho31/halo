@@ -70,7 +70,7 @@ describe("Plan it", () => {
     const db = freshDb();
     const { task, unplaced, needed } = add(db, "Write the thesis by tomorrow, 20 hours");
     expect(unplaced).toBeGreaterThan(0);
-    expect(needed).toBe(1800);   // 20 h with the ×1.5 safety margin for big tasks
+    expect(needed).toBe(1200);   // the 20 h they asked for: the margin is left out when even those do not fit
     expect(listTasks(db).map((t) => t.id)).toEqual([task.id]);
   });
 

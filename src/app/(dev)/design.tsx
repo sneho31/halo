@@ -2,23 +2,23 @@ import { Redirect, router } from "expo-router";
 import { CalendarDays, Check, Clock, Flag, Play, X } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Halo } from "../mascot/Halo";
-import type { HaloState } from "../mascot/types";
-import { DEMO_TOOLS } from "../state/demo";
-import { Badge } from "../ui/Badge";
-import { contrast } from "../ui/color";
-import { DotPulse } from "../ui/DotPulse";
-import { Chip, Pill, SectionTitle, SettingRow, SettingsCard, Stepper } from "../ui/kit";
-import { Segmented } from "../ui/Segmented";
-import { SignalLoader } from "../ui/SignalLoader";
-import { Btn } from "../ui/task/parts";
-import { useTheme } from "../ui/ThemeProvider";
-import { TimeScrubber } from "../ui/TimeScrubber";
-import { motion, radius, space, TOUCH, type as T, type Mode, type Palette } from "../ui/theme";
+import { Halo } from "../../mascot/Halo";
+import type { HaloState } from "../../mascot/types";
+import { DEMO_TOOLS } from "../../state/demo";
+import { Badge } from "../../ui/Badge";
+import { contrast } from "../../ui/color";
+import { DotPulse } from "../../ui/DotPulse";
+import { Chip, Pill, SectionTitle, SettingRow, SettingsCard, Stepper } from "../../ui/kit";
+import { Segmented } from "../../ui/Segmented";
+import { SignalLoader } from "../../ui/SignalLoader";
+import { Btn } from "../../ui/task/parts";
+import { useTheme } from "../../ui/ThemeProvider";
+import { TimeScrubber } from "../../ui/TimeScrubber";
+import { motion, radius, space, TOUCH, type as T, type Mode, type Palette } from "../../ui/theme";
 
 /**
  * The design system on the phone (Plan 1.7): every colour, type style and component in the current theme, with the
- * contrast of each text pair checked live. Switch Light, Dark and Pitch black at the top. Like the prototype's style guide.
+ * contrast of each text pair checked live. Switch Light, Dark and Pitch black at the top.
  * A demo tool: production builds send a link here to Today.
  */
 export default function DesignRoute() {

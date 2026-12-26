@@ -17,7 +17,6 @@ jest.mock("../dial/DayDial", () => ({ DayDial: () => null }));
 // a finger on the ruler needs the phone; its steps for screen readers do the same
 jest.mock("react-native-gesture-handler", () => ({ GestureDetector: ({ children }: { children: unknown }) => children, usePanGesture: () => null, useTapGesture: () => null, useCompetingGestures: () => null }));
 
-/* eslint-disable import/first */
 import FixedTime from "../../app/fixed";
 import { listCommitments, saveCommitment, setMeta } from "../../db/repo";
 import { travelTo } from "../../state/clock";

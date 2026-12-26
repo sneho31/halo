@@ -35,7 +35,6 @@ jest.mock("../../../modules/halo-live", () => ({
 }));
 jest.mock("../../state/notify", () => ({ setupNotifications: async () => {}, syncReminders: async () => {} }));
 
-/* eslint-disable import/first */
 import { Keyboard, type KeyboardEvent } from "react-native";
 import * as copy from "../../copy";
 import { setMeta } from "../../db/repo";

@@ -19,11 +19,13 @@ const runs = (b: Booking, t: Target): [number, number][] => {
   return s + len <= 1440 ? [[s, len]] : [[s, 1440 - s], [0, s + len - 1440]];
 };
 
-export function WeekStrip({ all, keyOf, rest, day, selected, colorOf, onDay }: {
+export function WeekStrip({ all, keyOf, rest, offOn, day, selected, colorOf, onDay }: {
   all: Booking[];
   /** the date shown for each weekday (one-off times count only on theirs) */
   keyOf: (d: number) => string;
   rest: number[];
+  /** the name of the whole day off on this weekday, if there is one */
+  offOn: (d: number) => string | undefined;
   day: number;
   selected: string | null;
   colorOf: (b: Booking) => string;
@@ -35,9 +37,9 @@ export function WeekStrip({ all, keyOf, rest, day, selected, colorOf, onDay }: {
       <Text style={[s.title, { color: c.ink2 }]}>{copy.you.wholeWeek}</Text>
       {ORDER.map((d) => {
         const t = { d, key: keyOf(d) }, bad = new Set(clashesOn(all, t).flatMap((x) => [x.a.id, x.b.id]));
-        const now = d === day;
+        const now = d === day, off = offOn(d), isRest = rest.includes(d);
         return (
-          <Pressable key={d} accessibilityRole="button" accessibilityLabel={WD_LONG[d] + (rest.includes(d) ? `, ${copy.you.restDay.toLowerCase()}` : "")} accessibilityState={{ selected: now }}
+          <Pressable key={d} accessibilityRole="button" accessibilityLabel={WD_LONG[d] + (off ? `, ${off}` : isRest ? `, ${copy.you.restDay.toLowerCase()}` : "")} accessibilityState={{ selected: now }}
             onPress={() => { if (!now) { feel("light"); onDay(d); } }} style={[s.row, now && { backgroundColor: c.surfaceSunk }]}>
             <Text style={[s.day, { color: now ? c.ink : c.ink2 }]}>{WD[d].slice(0, 2)}</Text>
             <View style={[s.bar, { backgroundColor: c.surfaceSunk, borderColor: c.line }]}>
@@ -48,7 +50,7 @@ export function WeekStrip({ all, keyOf, rest, day, selected, colorOf, onDay }: {
                 }, bad.has(b.id) && b.id !== "sleep" && { borderWidth: 2, borderColor: c.accent }]} />
               )))}
             </View>
-            <Text style={[s.rest, { color: c.ink3 }]}>{rest.includes(d) ? copy.you.rest : ""}</Text>
+            <Text style={[s.rest, { color: c.ink3 }]}>{off ? copy.you.dayOff : isRest ? copy.you.rest : ""}</Text>
           </Pressable>
         );
       })}

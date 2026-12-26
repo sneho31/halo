@@ -23,7 +23,6 @@ jest.mock("../FocusSettings", () => ({ FocusSettings: () => null }));
 jest.mock("../settings/CalendarSettings", () => ({ CalendarSettings: () => null }));
 jest.mock("../settings/LookPickers", () => ({ ThemePicker: () => null }));
 
-/* eslint-disable import/first */
 import { saveCommitment, setMeta } from "../../db/repo";
 import { fmtDur } from "../../engine/time";
 import { travelTo } from "../../state/clock";
@@ -123,6 +122,22 @@ test("a time that already runs into the night offers the later bedtime beside th
   await open(/^Move bedtime to 1:00/);
   expect(profile()).toMatchObject({ sleep: 60, wake: 420 });
   expect(screen.queryByText(/overlaps/)).toBeNull();
+});
+
+test("a day off names the day: nothing overlaps it, other times still change, and it can be removed (found on the phone, 24 Dec)", async () => {
+  await act(async () => {
+    saveCommitment(mockDb, { id: "off", title: "Day off", days: [], date: "2026-12-21", start: 0, end: 1440 }, now);
+    usePlan.getState().load();
+  });
+  expect(screen.getByTestId("middle").props.children).toBe("Day off");
+  expect(screen.queryByText(/overlaps/)).toBeNull();
+  expect(screen.getByText("All day · HALO plans nothing")).toBeTruthy();
+  await act(async () => { usePlan.getState().saveFixed({ id: "class", title: "Class", days: [1], start: 1095, end: 1170 }, "class"); });
+  expect(classTime()).toEqual([1095, 1170]);
+  await open(/^Day off/);
+  await open(/^Remove/);
+  expect(usePlan.getState().commitments.some((x) => x.id === "off")).toBe(false);
+  expect(screen.getByTestId("middle").props.children).not.toBe("Day off");
 });
 
 test("the free hours are what the ring leaves: a time past midnight counts as a whole on the day it starts", async () => {

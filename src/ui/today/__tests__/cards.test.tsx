@@ -8,11 +8,10 @@ jest.mock("expo-router", () => ({ router: { push: (to: unknown) => mockPush(to) 
 jest.mock("../../../db/client", () => ({ getDb: () => null, initDb: async () => {} }));
 jest.mock("../../../state/notify", () => ({ setupNotifications: async () => {}, syncReminders: async () => {} }));
 
-/* eslint-disable import/first */
 import { ThemeProvider } from "../../ThemeProvider";
 import { buildDay } from "../model";
 import { NowCard } from "../NowCard";
-import { sampleDay } from "../sample";
+import { sampleDay } from "../testing/sample";
 import { Timeline } from "../Timeline";
 
 const input = sampleDay(new Date(2026, 10, 30, 10, 0).getTime());

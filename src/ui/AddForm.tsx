@@ -20,6 +20,7 @@ import { atMinutes, fmtDate, fmtDay, fmtDayDate, fmtDur, fmtSpan, fmtTime, isClo
 import type { Task } from "../engine/types";
 import type { HaloState } from "../mascot/types";
 import { appNow } from "../state/clock";
+import { clockText, leadsFor, usualLead, whenLower } from "../state/mine";
 import { openWindow, type AddResult, type TaskEdit } from "../state/service";
 import { usePlan } from "../state/store";
 import { Answers, type Choice } from "./add/Answers";
@@ -34,6 +35,9 @@ import { feel } from "./feel";
 import { FitCard } from "./FitCard";
 import { SheetHeader } from "./Header";
 import { KeyboardScroll } from "./KeyboardScroll";
+import { PickBoxes } from "./pick/PickBoxes";
+import { PickDate } from "./pick/PickDate";
+import { PickTime } from "./pick/PickTime";
 import { sheetTop, useNearMiddle } from "./reach";
 import { SessionCount } from "./SessionCount";
 import { BALANCED, inTwo } from "./TallTitle";
@@ -43,6 +47,9 @@ import { TimeField } from "./TimeScrubber";
 import { endAt, startAt } from "./timeText";
 import { VoiceWave } from "./VoiceWave";
 import { radius, space, TOUCH, type } from "./theme";
+
+/** Times of day to tap for a reminder. */
+const HOURS = [9, 12, 15, 18, 21];
 
 /** The end of a day: a task due "by Friday" has all of Friday. */
 const DAY_END = 1439;
@@ -105,9 +112,15 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
   const [notSure, setNotSure] = useState(false);   // his guess of the length is fine
   const [times, setTimes] = useState<{ start: number; end: number } | null>(null);
   const [timeOpen, setTimeOpen] = useState<"start" | "end" | null>(null);   // whose ruler is open; the boxes are for typing
-  const [dueOpen, setDueOpen] = useState(false);
+  const [pick, setPick] = useState<"day" | "time" | null>(null);   // the calendar or the clock is open
   const [open, setOpen] = useState<"due" | "length" | null>(null);   // a box they tapped, to answer it or change it
   const [stepOpen, setStepOpen] = useState(false);
+  /** "Set as a reminder": turned on or off by hand (null: as the words say), and how long before it rings */
+  const [remind, setRemind] = useState<boolean | null>(null);
+  const [lead, setLead] = useState<number | null>(null);
+  /** the name they typed in its box, and the one the sentence had then */
+  const [named, setNamed] = useState<{ name: string; of: string } | null>(null);
+  const [naming, setNaming] = useState(false);
   const [nudge, setNudge] = useState<{ part: Part; n: number } | null>(null);
   /** After "Plan it", when it doesn't all fit: what it did (told when the form closes), with the ways to fit it in. */
   const [after, setAfter] = useState<{ r: AddResult; id: string } | null>(null);
@@ -119,8 +132,10 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
   // Gemma's second look, when it is on the phone (not in the first run: no 800 MB question on day one)
   const gemmaOn = usePlan((st) => st.prefs.gemma) && !firstRun;
   useEffect(() => { warmGemma(gemmaOn); }, [gemmaOn]);
-  const { parsed: pg, ai: aiAll, thinking, answered } = useGemma(text, rules, gemmaOn, { effort: edit.estimate != null });
-  // a length the user corrected before, for a task like this one: theirs beats any guess, Gemma's too (3.6)
+  const { parsed: read, ai: aiAll, thinking, answered } = useGemma(text, rules, gemmaOn, { effort: edit.estimate != null });
+  const ownName = named?.name.trim();   // theirs beats every reading
+  const pg = read && ownName ? { ...read, title: ownName } : read;
+  // a length the user corrected before, for a task like this one: theirs beats any guess, Gemma's too
   const learnedBook = usePlan((st) => st.learned);
   const learned = pg && pg.kind === "task" && rules?.effortState !== "solid" ? recall(learnedBook, pg.title) : null;
   const p = pg && learned ? { ...pg, estimate: learned.minutes, effortState: "solid" as const } : pg;
@@ -137,9 +152,14 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
   const total = estimate != null ? corrected({ estimate, effortSource: "words" } as Task) : 0;
   const span = times ?? { start: fixed?.start ?? 540, end: fixed?.end ?? 600 };
   const timeGuessed = !!fixed?.timeAssumed && !times;
-  const known = { due: !!fixed || dated, length: fixed ? !timeGuessed : !guessed || notSure };
+  // only a reminder: a name, a day and a time. Nothing to plan, so no length either
+  const rem = isTask && !firstRun && (remind ?? !!rules?.remind);
+  const timed = deadline != null && dueMinutes(deadline) !== DAY_END, late = timed && deadline <= now;
+  const leads = rem && timed ? leadsFor(deadline, now) : [];
+  const before = lead != null && leads.includes(lead) ? lead : rem && timed ? usualLead(p.title, deadline, now) : 0;
+  const known = { due: !!fixed || dated, length: fixed ? !timeGuessed : rem ? timed && !late : !guessed || notSure };
   const missing = nextPart(p, known);
-  const canPlan = missing === null || missing === "length";   // his guess of the length is good enough
+  const canPlan = missing === null || (missing === "length" && !rem);   // his guess of the length is good enough
   // he waits for a pause before he goes on to the next question
   const next: Part | null = !calm && missing === "due" ? "what" : missing;
   const asked = open ?? next;
@@ -150,7 +170,7 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
   const [going, setGoing] = useState<string | null>(null);   // the sentence with the grey words, once letters follow them
   const [room, setRoom] = useState(0);
   const tip = useGreyTip();
-  const grey = voiceIn.listening || command ? null : ahead(going, text) ?? (calm && !(open && known[open]) ? nextWords(text, rules && { ...rules, estimate }, asked, now) : null);
+  const grey = voiceIn.listening || command || (rem && asked !== "due") ? null : ahead(going, text) ?? (calm && !(open && known[open]) ? nextWords(text, rules && { ...rules, estimate }, asked, now) : null);
 
   /** The sentence changed: typed, spoken, or an answer written into it. */
   const change = (t: string, typing = false) => {
@@ -158,9 +178,11 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
     setGoing(typing && grey && t.length > text.length && ahead(text + grey, t) ? text + grey : null);
     setText(t);
     setEdit((e) => (is ? keepEdit(e, rules, is) : {}));
-    if (!is) { setNotSure(false); setStepOpen(false); }
+    // the name typed in its box stays while they write on, until the sentence is about something else
+    setNamed((n) => (n && is?.title.toLowerCase().startsWith(n.of.toLowerCase()) ? n : null));
+    if (!is) { setNotSure(false); setStepOpen(false); setRemind(null); setLead(null); }
     if (!is?.commitment) setTimes(null);
-    setOpen(null); setDueOpen(false);
+    setOpen(null);
     clearTimeout(pause.current);
     setCalm(!typing);
     if (typing) pause.current = setTimeout(() => setCalm(true), 420);
@@ -172,7 +194,14 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
     const is = change(writeIn(text, said, "day", a.words));
     // the words may say something else ("today at 5pm", and it is six): the tap is what counts
     const read = is?.deadlineState === "solid" && startOfDay(is.deadline!) === a.value;
-    setEdit((e) => ({ ...e, open: undefined, deadline: read ? undefined : atMinutes(a.value, DAY_END) }));
+    // a reminder keeps the time picked for it when only its day changes
+    const time = rem && timed && !said.time ? dueMinutes(deadline) : null;
+    setEdit((e) => ({ ...e, open: undefined, deadline: time != null ? atMinutes(a.value, time) : read ? undefined : atMinutes(a.value, DAY_END) }));
+  };
+  /** Picked on the calendar: written into the sentence like the days to tap. */
+  const pickDate = (d: number, min?: number) => {
+    pickDay({ label: "", words: `${rem ? "on" : "by"} ${fmtDate(d)}`, value: d });
+    if (min != null) setEdit((e) => ({ ...e, deadline: atMinutes(d, min) }));
   };
   const pickLength = (a: Answer) => {
     feel("light");
@@ -195,14 +224,14 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
   };
 
   const close = (id: string | null, r: AddResult) => { onDone(id); usePlan.getState().tellAdded(r, id, p?.title ?? "task"); };
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const input = useRef<ComponentRef<typeof TextInput>>(null), nameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const { height } = useWindowDimensions(), insets = useSafeAreaInsets();
   const place = useNearMiddle({
     top: firstRun ? insets.top : sheetTop(height, insets.top), lead: ASKS, pad: space[8], typing: !firstRun,
     first: firstRun ? { view: height - insets.top - barHeight(insets.bottom), y: space[6], h: 320 } : { view: height - sheetTop(height, insets.top), y: 80, h: 320 },
   });
   // the keyboard was put away: leave the field too, or the next tap on the + would not bring it back
-  useEffect(() => { if (Platform.OS !== "web" && !place.typing) input.current?.blur(); }, [place.typing]);
+  useEffect(() => { if (Platform.OS !== "web" && !place.typing) { input.current?.blur(); nameInput.current?.blur(); } }, [place.typing]);
   const onPlan = useAfterTyping(() => {
     if (!p || !canPlan) {   // too early: point at what is missing
       feel("light");
@@ -212,16 +241,21 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
       if (part === "what") input.current?.focus();
       return;
     }
+    if (rem) {
+      onDone(null);
+      usePlan.getState().addMine({ title: p.title, at: deadline!, lead: before });
+      return;
+    }
     const r = plan(p.commitment && times ? { ...p, commitment: { ...p.commitment, ...times, timeAssumed: false } } : p, text, { ...edit, deadline });
     if (!r) return;
     if (r.kind !== "task" || !r.taskId) { close(r.taskId, r); return; }
     // Gemma hasn't answered yet: don't wait, it tidies the title afterwards
-    if (gemmaOn && !answered && rules && worthAsking(rules, text)) usePlan.getState().tidyLater(r.taskId, text);
+    if (gemmaOn && !answered && !ownName && rules && worthAsking(rules, text)) usePlan.getState().tidyLater(r.taskId, text);
     if (r.unplaced > 0 && r.needed) setAfter({ r, id: r.taskId }); else close(r.taskId, r);
   });
 
   // what is heard goes straight into the field, so the boxes fill in as you speak
-  useEffect(() => { if (voiceIn.text) change(voiceIn.text, true); }, [voiceIn.text]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (voiceIn.text) change(voiceIn.text, true); }, [voiceIn.text]);   // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect
   useEffect(() => { if (voice) void voiceIn.start(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const native = Platform.OS !== "web";
 
@@ -235,19 +269,22 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
     if (!p || asked === "what") return [p?.unnamed ? copy.addAsk.name : copy.addAsk.what, "hello"];
     if (asked === "due") {
       if (unsureDate) return [p.past ? copy.chips.past : copy.add.checkDate(whole(fmtDayDate(deadline))), "puzzled"];
+      if (rem) return [copy.mine.askDay, "explaining"];
       const event = eventIn(p.title), ask = event ? copy.addAsk.dueEvent(event) : copy.addAsk.due;
       return [tipping ? `${ask} ${copy.addAsk.tapGrey}` : ask, "explaining"];
     }
+    if (rem && asked === "length") return [late ? copy.mine.timePast : copy.mine.askTime, late ? "puzzled" : "explaining"];
     if (asked === "length") return [!fixed ? copy.addAsk.length(practiceIn(p.title), (estimate ?? 0) >= 120) : timeGuessed ? copy.addAsk.fixedTime(whole(fmtSpan(span.start, span.end))) : copy.addAsk.fixedWhen, "explaining"];
     if (fixed) return [copy.addAsk.fixed, "happy"];
+    if (rem) return [copy.mine.willRing(whenLower(deadline! - before * 60_000, now), copy.mine.before(before)), "happy"];
     return [urgent ? copy.addAsk.urgent : guessed ? copy.addAsk.guess(whole(fmtDur(estimate ?? 0))) : copy.addAsk.ready, "happy"];
   })();
 
   const [ask, more] = inTwo(line), under = firstRun ? 0 : space[6] + TOUCH - space[4];   // under the X of the sheet
 
   // ---- the three boxes
-  const names = fixed ? copy.addAsk.fixedBox : copy.addAsk.box;
-  const what: Box = { part: "what", name: names.what, state: next === "what" ? "ask" : "empty", ...(p && !p.unnamed && { value: p.title, state: "ok", by: thinking ? "reading" : ai.includes("title") ? "ai" : "you" }) };
+  const names = rem ? copy.mine.box : fixed ? copy.addAsk.fixedBox : copy.addAsk.box;
+  const what: Box = { part: "what", name: names.what, state: next === "what" ? "ask" : "empty", ...(p && !p.unnamed && { value: p.title, state: "ok", by: ownName ? "you" : thinking ? "reading" : ai.includes("title") ? "ai" : "you" }) };
   const due: Box = { part: "due", name: names.due, state: next === "due" || unsureDate ? "ask" : "empty" };
   const length: Box = { part: "length", name: names.length, state: next === "length" ? "ask" : "empty" };
   if (fixed) {
@@ -257,31 +294,46 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
   } else if (p) {
     if (deadline != null) {
       const time = fmtTime(deadline).replace(isClock12() ? ":00" : "", "");
-      Object.assign(due, { value: edit.open ? copy.taskPage.noDeadline : relDay(deadline, now), note: dueMinutes(deadline) < DAY_END && !edit.open ? copy.addAsk.by(time) : undefined, ...(dated && { state: "ok" }) });
+      Object.assign(due, { value: edit.open ? copy.taskPage.noDeadline : relDay(deadline, now), note: !rem && dueMinutes(deadline) < DAY_END && !edit.open ? copy.addAsk.by(time) : undefined, ...(dated && { state: "ok" }) });
     }
     const time = fmtDur(estimate ?? 0);
-    if (!guessed) Object.assign(length, { state: "ok", value: time, by: ai.includes("effort") ? "ai" : "you", note: learned && edit.estimate == null ? copy.addAsk.learned : undefined });
+    if (rem) { if (timed && !late) Object.assign(length, { state: "ok", value: fmtTime(deadline) }); }
+    else if (!guessed) Object.assign(length, { state: "ok", value: time, by: ai.includes("effort") ? "ai" : "you", note: learned && edit.estimate == null ? copy.addAsk.learned : undefined });
     else if (!p.unnamed && next === "length") length.note = copy.addAsk.iGuess(time);
     else if (!p.unnamed && next !== "what") Object.assign(length, { state: "guess", value: `~${time}`, note: copy.addAsk.myGuess });
   }
   const onBox = (part: Part) => {
     feel("light");
-    // a name is typed, and so are the days of a fixed time
+    if (part === "what" && what.value) { setOpen(null); setNaming(true); return; }   // typed in the box itself
+    if (naming) input.current?.focus();   // the keyboard stays
+    // the first name is typed in the sentence, and so are the days of a fixed time
     if (part === "what" || (fixed && part === "due")) { setOpen(null); input.current?.focus(); } else setOpen(open === part ? null : part);
   };
 
   // ---- quick answers to his question; when nothing is missing, two extras
+  // the auxiliary one: offered at the end of the line, and on by itself after "Remind me to …"
+  const asReminder: Choice[] = firstRun ? [] : [{ label: copy.mine.set, pressed: rem, onPress: () => { feel("light"); setOpen(null); setStepOpen(false); setRemind(!rem); } }];
   const choices: Choice[] = fixed ? (timeGuessed && open !== "length" ? [{ label: copy.addAsk.changeTime, onPress: () => setOpen("length") }] : [])
     : asked === "due" ? [
       ...(unsureDate ? [{ label: copy.add.yesDate(fmtDayDate(deadline)), onPress: () => { feel("light"); setOpen(null); setEdit((e) => ({ ...e, deadline })); } }] : []),
       ...dayAnswers(now).map((a) => ({ label: a.label, pressed: dated && !edit.open && deadline != null && startOfDay(deadline) === a.value, onPress: () => pickDay(a) })),
-      { label: copy.taskPage.noDeadline, pressed: !!edit.open, onPress: noDeadline },
+      { label: copy.pick.aDate, onPress: () => { feel("light"); setPick("day"); } },
+      ...(rem ? [] : [{ label: copy.taskPage.noDeadline, pressed: !!edit.open, onPress: noDeadline }]),
+    ] : asked === "length" && rem && deadline != null ? [
+      ...HOURS.map((h) => atMinutes(startOfDay(deadline), h * 60)).filter((at) => at > now).map((at) => ({ label: clockText(at), pressed: at === deadline, onPress: () => { feel("light"); setOpen(null); setEdit((e) => ({ ...e, deadline: at })); } })),
+      { label: copy.pick.aTime, onPress: () => { feel("light"); setPick("time"); } },
+      ...asReminder,
     ] : asked === "length" ? [
       ...LENGTH_ANSWERS.map((a) => ({ label: a.label, pressed: !!p && !guessed && estimate === a.value, onPress: () => pickLength(a) })),
       { label: copy.addAsk.notSure, pressed: notSure && guessed, onPress: goWithGuess },
+      ...asReminder,
+    ] : next === null && rem && deadline != null ? [
+      ...asReminder,
+      ...leads.map((l) => ({ label: copy.mine.lead(l, clockText(deadline)), pressed: l === before, onPress: () => { feel("light"); setLead(l); } })),
     ] : next === null ? [
       { label: copy.add.urgent, pressed: urgent, onPress: () => { feel("light"); setEdit((e) => ({ ...e, urgent: !urgent })); } },
       { label: copy.addAsk.firstStep, pressed: stepOpen, onPress: () => { feel("light"); setStepOpen(!stepOpen); if (stepOpen) setEdit((e) => ({ ...e, firstStep: undefined })); } },
+      ...asReminder,
     ] : [];
 
   return (
@@ -336,13 +388,15 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
 
             {command ? <CommandCard key={text} cmd={command} onDone={() => onDone(null)} /> : (
               <>
-                <Boxes boxes={[what, due, length]} fixed={!!fixed} open={open} nudge={nudge} onPress={onBox} />
+                <Boxes boxes={[what, due, length]} fixed={!!fixed} open={open} nudge={nudge} onPress={onBox} nameInput={nameInput}
+                  naming={naming && what.value ? { value: named?.name ?? what.value, onChange: (name) => setNamed({ name, of: rules?.title ?? "" }), onDone: () => { setNaming(false); if (!ownName) setNamed(null); } } : null} />
                 {!(open === "length" && fixed) && <Answers id={asked ?? "extras"} choices={choices} />}
 
-                {open === "due" && isTask && dated && deadline != null && !edit.open && (
+                {open === "due" && isTask && !rem && dated && deadline != null && !edit.open && (
                   <View style={s.times}>
-                    <TimeField label={copy.add.dueTime} value={dueMinutes(deadline)} open={dueOpen} onOpen={() => setDueOpen(!dueOpen)}
-                      onChange={(v) => setEdit({ ...edit, deadline: atMinutes(startOfDay(deadline), v % 1440 || DAY_END) })} />
+                    <PickBoxes day={startOfDay(deadline)} min={dueMinutes(deadline)} now={now} dayLabel={copy.add.dueDate} timeLabel={copy.add.dueTime}
+                      refuse={(m) => (atMinutes(startOfDay(deadline), m || DAY_END) <= now ? copy.taskPage.timePast : null)} onDay={pickDate}
+                      onTime={(m) => setEdit({ ...edit, deadline: atMinutes(startOfDay(deadline), m || DAY_END) })} />
                   </View>
                 )}
                 {open === "length" && fixed && (
@@ -353,8 +407,13 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
                       onChange={(v, how) => setTimes(endAt(span, v, how))} />
                   </View>
                 )}
+                {pick === "day" && <PickDate title={rem ? copy.mine.day : copy.add.dueDate} value={dated && !edit.open ? deadline! : null} now={now} onPick={pickDate} onClose={() => setPick(null)} />}
+                {pick === "time" && deadline != null && (
+                  <PickTime title={copy.mine.time} value={timed ? dueMinutes(deadline) : startOfDay(deadline) === startOfDay(now) ? Math.min(23, Math.floor(dueMinutes(now) / 60) + 1) * 60 : 540} refuse={(m) => (atMinutes(startOfDay(deadline), m) <= now ? copy.taskPage.timePast : null)}
+                    onPick={(m) => { setOpen(null); setEdit((e) => ({ ...e, deadline: atMinutes(startOfDay(deadline), m) })); }} onClose={() => setPick(null)} />
+                )}
                 {/* how many sittings: part of "how long", so it lives here and not as a row of its own */}
-                {open === "length" && isTask && estimate != null && (
+                {open === "length" && isTask && !rem && estimate != null && (
                   <SessionCount type={p.type} effort={total} asked={estimate} value={edit.sessions} onChange={(n) => setEdit({ ...edit, sessions: n })} />
                 )}
                 {stepOpen && isTask && (
@@ -372,7 +431,7 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
                   </View>
                 )}
 
-                <Button size="lg" waiting={!canPlan} style={s.cta} onPress={onPlan}>{fixed ? copy.add.saveFixed : copy.add.planIt}</Button>
+                <Button size="lg" waiting={!canPlan} style={s.cta} onPress={onPlan}>{rem ? copy.mine.save : fixed ? copy.add.saveFixed : copy.add.planIt}</Button>
               </>
             )}
           </Animated.View>

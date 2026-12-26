@@ -15,7 +15,6 @@ jest.mock("../../mascot/Halo", () => ({ Halo: () => null }));
 jest.mock("../../ui/AddForm", () => ({ AddForm: () => null }));
 jest.mock("react-native-gesture-handler", () => ({ GestureDetector: ({ children }: { children: unknown }) => children, usePanGesture: () => null, useTapGesture: () => null, useCompetingGestures: () => null }));
 
-/* eslint-disable import/first */
 import { parseTask } from "../../ai/ruleParser";
 import { setMeta } from "../../db/repo";
 import { travelTo } from "../../state/clock";

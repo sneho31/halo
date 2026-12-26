@@ -13,20 +13,20 @@ import {
 export const FREEZE_MIN = 60;
 export const BREAK_MIN = 15;
 const MAX_TRIES = 16;        // making room: sessions it may try to move, so a phone never freezes on a huge plan
-export const MIN_SESSION = 15;
-const MAX_PER_DAY = 4;   // anti-fragmentation: sessions of one task in one day (C6)   // smallest slot on the 15-min grid
+export const MIN_SESSION = 15;   // the smallest slot on the 15-min grid
+const MAX_PER_DAY = 4;   // at most this many sessions of one task in one day
 
-/** Session length by task type, min / default / max in minutes (Scheduling Rules C5; attention research). */
+/** Session length by task type, min / default / max in minutes, after research on attention. */
 export const SESSION_LEN: Record<TaskType, { min: number; def: number; max: number }> = {
   focus: { min: 25, def: 50, max: 90 },
   learning: { min: 20, def: 40, max: 60 },
   routine: { min: 10, def: 25, max: 60 },
 };
 const ceil15 = (m: number) => Math.ceil(m / 15) * 15;
-/** Shortest session HALO will plan for this type, on the 15-min grid (C6: no fragments). */
+/** Shortest session HALO will plan for this type, on the 15-min grid: no fragments. */
 export const minLen = (type: TaskType) => Math.max(15, ceil15(SESSION_LEN[type].min));
 
-/** How many sessions a task can be split into so every session stays inside its type's range (C5, C6). */
+/** How many sessions a task can be split into so every session stays inside its type's range. */
 export function sessionRange(type: TaskType, effortMin: number): { lo: number; hi: number; auto: number } {
   const L = SESSION_LEN[type];
   const lo = Math.max(1, Math.ceil(effortMin / L.max));
@@ -121,11 +121,11 @@ function blocksNear(day: number, p: Profile, commitments: Commitment[]): Block[]
 
 /**
  * The fixed blocks of one waking day, from bedtime to bedtime: a 0:30 block belongs to the evening before it. One from
- * the day before that still runs after waking up (a night shift) is there too.
+ * the day before that still runs after waking up (a night shift) is there too. A whole day off is on its own date.
  */
 export function blocksOfDay(day: number, p: Profile, commitments: Commitment[]): Block[] {
   const wake = atMinutes(day, p.wake);
-  return blocksNear(day, p, commitments).filter((b) => { const own = dayOf(b.start, p); return own === day || (own < day && b.start < day && b.end > wake); });
+  return blocksNear(day, p, commitments).filter((b) => { const own = b.end - b.start >= 1440 * MIN ? startOfDay(b.start) : dayOf(b.start, p); return own === day || (own < day && b.start < day && b.end > wake); });
 }
 
 /** Blocked time used for planning: fixed blocks, with the commute after work added. */
@@ -277,8 +277,8 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean; /** this 
     const lens = SESSION_LEN[t.type];
     const mn = minLen(t.type);
     // a fixed number of equal sessions, spread across the window, one per day where possible:
-    // chosen by the user, or 2 for a task of 2 h or less that is too long for one session (C6)
-    // a user-chosen count is capped at what the task can hold, so no session is shorter than its type allows (C5, C6)
+    // chosen by the user, or 2 for a task of 2 h or less that is too long for one session
+    // a user-chosen count is capped at what the task can hold, so no session is shorter than its type allows
     const chosen = t.sessions && t.sessions > 0 ? Math.min(t.sessions, sessionRange(t.type, need).hi) : 0;
     const fixed = chosen || (need > lens.max && need <= 120 ? 2 : 0);
     if (fixed) {
@@ -348,10 +348,10 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean; /** this 
       return placed;
     };
 
-    // a task that fits one session of its type is never split: one session on the earliest day with room (C5, C6)
+    // a task that fits one session of its type is never split: one session on the earliest day with room
     if (need <= lens.max) {
       // a small remainder of a task that is already partly planned or done is rounded up to the type's
-      // shortest useful session, never planned as a fragment (C6). A new short task keeps the user's length.
+      // shortest useful session, never planned as a fragment. A new short task keeps the user's length.
       const one = plannedMin > 0 || t.doneMin > 0 ? Math.max(need, mn) : need;
       let placedOne = false;
       for (const day of days) {
@@ -372,7 +372,7 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean; /** this 
       const want = shares[i] + carry;
       carry = want - placeDay(day, want);
     });
-    // a leftover shorter than the type's shortest session is rounded up to one short session (C6: no fragments)
+    // a leftover shorter than the type's shortest session is rounded up to one short session: no fragments
     const wantOf = (c: number) => (c < mn ? mn : c);
     for (const day of days.slice(n - buffer)) {
       if (carry < 15) break;
@@ -392,7 +392,7 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean; /** this 
     if (carry >= 15) unplaced[t.id] = round15(carry);
   }
 
-  // reasons come from the actual constraints used (UX principle T4)
+  // reasons come from the actual constraints used
   for (const { s, t, ctx, idx, of } of created) {
     const own = kept.filter((x) => x.taskId === t.id && isActive(x)).sort((a, b) => a.start - b.start);
     const isLast = own[own.length - 1]?.id === s.id;
@@ -421,12 +421,83 @@ export function planAll(inp: PlanInput, opts: { keepExisting: boolean; /** this 
   return { sessions: kept.sort((a, b) => a.start - b.start), unplaced };
 }
 
+const heldMin = (t: Task, sessions: Session[]) => t.doneMin + sessions.filter((s) => s.taskId === t.id && isActive(s)).reduce((a, s) => a + lenMin(s), 0);
+
+/**
+ * The other tasks as they stand: one that has its own hours but not all of its margin stops asking for the rest, so a
+ * missing margin never takes a place this task could use. Only for working out a plan; the margins are not saved.
+ */
+function settled(inp: PlanInput, taskId: string): PlanInput {
+  return { ...inp, tasks: inp.tasks.map((t) => {
+    const held = heldMin(t, inp.sessions);
+    return t.id === taskId || t.done || held < ownTime(t) || held >= corrected(t) ? t : { ...t, margin: held - t.estimate };
+  }) };
+}
+
+export interface Trimmed { sessions: Session[]; /** the user's own minutes that still have no place */ left: number; /** whose margin got shorter */ from: string[]; /** sessions that were only margin, now gone */ gone: string[] }
+
+/**
+ * A margin never blocks hours the user asked for. When a task's own hours don't fit, the margins of other tasks give way,
+ * a little at a time and from the one with the most to spare, and only as much as is needed. No session moves, and no
+ * task goes below its own hours. Pinned, started and very near sessions stay as they are. Null when it would not help.
+ */
+export function trimMargins(inp: PlanInput, taskId: string): Trimmed | null {
+  const task = inp.tasks.find((t) => t.id === taskId);
+  if (!task) return null;
+  const x = ownTime(task) < corrected(task) ? { ...task, margin: 0 } : task;
+  const others = inp.tasks.filter((t) => t.id !== taskId && !t.done);
+  const run = (sessions: Session[]) => planAll(settled({ ...inp, tasks: inp.tasks.map((t) => (t.id === taskId ? x : t)), sessions }, taskId), { keepExisting: true });
+  const left = (r: PlanResult) => r.unplaced[taskId] ?? 0;
+  const free = (s: Session) => s.state === "planned" && !s.pinned && s.start >= inp.now + FREEZE_MIN * MIN && s.start < task.deadline;
+
+  let now = inp.sessions, best = run(now);
+  const tried = new Set<string>(), cut = new Map<string, Session>();
+  for (let i = 0; i < MAX_TRIES * 2 && left(best); i++) {
+    // the next bit of margin: a whole session when it is all margin, else up to half an hour off its end
+    const next = others.map((t) => ({ t, spare: floor15(heldMin(t, now) - ownTime(t)) })).filter((o) => o.spare >= 15)
+      .sort((a, b) => b.spare - a.spare || b.t.deadline - a.t.deadline)
+      .flatMap(({ t, spare }) => now.filter((s) => s.taskId === t.id && free(s) && !tried.has(s.id)).sort((a, b) => b.start - a.start)
+        .map((s) => ({ s, by: lenMin(s) <= spare ? lenMin(s) : Math.min(spare, 30, floor15(lenMin(s) - minLen(t.type))) })))
+      .find((o) => o.by >= 15);
+    if (!next) break;
+    const { s, by } = next;
+    const less = now.flatMap((o) => (o.id !== s.id ? [o] : by >= lenMin(s) ? [] : [{ ...o, end: o.end - by * MIN }]));
+    const r = run(less);
+    if (left(r) > left(best)) { tried.add(s.id); continue; }
+    if (!cut.has(s.id)) cut.set(s.id, inp.sessions.find((o) => o.id === s.id)!);
+    now = less; best = r;
+  }
+  if (left(best) >= ownShort(task, inp.sessions)) return null;
+  // give back what turned out not to be needed
+  for (const [id, s] of [...cut]) {
+    const back = [...now.filter((o) => o.id !== id), s], r = run(back);
+    if (left(r) <= left(best) && r.sessions.some((o) => o.id === id)) { now = back; best = r; cut.delete(id); }
+  }
+  const stay = new Set(best.sessions.map((s) => s.id));
+  return { sessions: best.sessions, left: left(best), from: [...new Set([...cut.values()].map((s) => s.taskId))], gone: [...cut.keys()].filter((id) => !stay.has(id)) };
+}
+
+/** After a re-plan: tasks whose own hours have no place get the time that other tasks only hold as margin, the soonest due first. */
+export function ownHoursFirst(inp: PlanInput, plan: PlanResult): PlanResult & { gone: Set<string> } {
+  let { sessions, unplaced } = plan;
+  const gone = new Set<string>();
+  for (const t of inp.tasks.filter((x) => !x.done && (unplaced[x.id] ?? 0) > 0).sort((a, b) => a.deadline - b.deadline)) {
+    if (!ownShort(t, sessions)) continue;
+    const r = trimMargins({ ...inp, sessions }, t.id);
+    if (!r) continue;
+    sessions = r.sessions; unplaced = { ...unplaced, [t.id]: r.left };
+    r.gone.forEach((id) => gone.add(id));
+  }
+  return { sessions, unplaced, gone };
+}
+
 /**
  * Make room for a task that does not fit: sessions of tasks due later give way, as few as possible.
  * Pinned, started and very near sessions never move, nor do sessions of urgent tasks, and no other task may
  * lose planned time (with `yieldLater`, only tasks due sooner are protected). Null when moving things would not help.
  */
 export function makeRoom(inp: PlanInput, taskId: string, opts: { /** tasks due later may lose time (earliest deadline first); never tasks due sooner */ yieldLater?: boolean } = {}): { sessions: Session[]; unplaced: number; moved: Move[] } | null {
+  inp = settled(inp, taskId);
   const task = inp.tasks.find((t) => t.id === taskId);
   if (!task) return null;
   const frozen = inp.now + FREEZE_MIN * MIN;
@@ -510,11 +581,26 @@ export function diffPlans(before: Session[], after: Session[], tasks: Task[], no
   });
 }
 
+/** "Move 9 sessions to make room": whose they are (up to three names) and that they stay in time (makeRoom made sure of it). */
+function roomWay(inp: PlanInput, room: { sessions: Session[]; unplaced: number; moved: Move[] }): FitOption {
+  const moves = [...room.moved].sort((a, b) => a.from - b.from);
+  const tasks = inp.tasks.filter((t) => moves.some((m) => m.taskId === t.id)), many = tasks.length > 1;
+  const inTime = tasks.every((t) => !t.open && !ownShort(t, room.sessions));
+  const names = tasks.slice(0, tasks.length > 3 ? 2 : 3).map((t) => t.title), more = tasks.length - names.length;
+  const last = more ? `${more} more` : many ? names.pop() : null;
+  return {
+    id: "room", title: `Move ${moves.length} session${moves.length === 1 ? "" : "s"} to make room`, moves,
+    cost: `From ${names.join(", ")}${last ? ` and ${last}` : ""}. ${inTime ? `Still before ${many ? "their deadlines" : "its deadline"}.` : "No other task loses planned time."}${room.unplaced ? ` ${fmtDur(room.unplaced)} still won't fit.` : ""}`,
+    ...(room.unplaced ? { left: room.unplaced } : {}),
+  };
+}
+
 /**
- * Ways to make a task fit when the plan comes up short (UX principle T8). Each option is checked by re-planning; one
+ * Ways to make a task fit when the plan comes up short. Each option is checked by re-planning; one
  * that helps but is not enough by itself comes last and says what is left.
  */
 export function fitOptions(inp: PlanInput, task: Task, shortfall: number): FitOption[] {
+  inp = settled(inp, task.id);
   const earliest = ceilTo(inp.now + 15 * MIN, 15);
   const first = dayOf(earliest, inp.profile);
   const n = daysBetween(first, dayOf(task.deadline - 1, inp.profile)) + 1;
@@ -539,8 +625,8 @@ export function fitOptions(inp: PlanInput, task: Task, shortfall: number): FitOp
   }
 
   // sessions of tasks due later can give way
-  const room = makeRoom(inp, task.id), moves = room?.moved.length;
-  if (room && moves) (room.unplaced ? partly : out).push({ id: "room", title: `Move ${moves} later-due session${moves === 1 ? "" : "s"}`, cost: `Nothing else loses time.${still(room.unplaced)}`, room: moves, ...(room.unplaced ? { left: room.unplaced } : {}) });
+  const room = makeRoom(inp, task.id);
+  if (room?.moved.length) (room.unplaced ? partly : out).push(roomWay(inp, room));
 
   const workable = days.filter((d) => !p.restDays.includes(weekday(d)) && cap(d) > 0);
   /** The least extra time on every work day that gives `short` minutes a place, next to what a rest day already takes. */
@@ -580,7 +666,7 @@ export function fitOptions(inp: PlanInput, task: Task, shortfall: number): FitOp
       else partly.push({ ...way, cost: way.cost + still(rem), left: rem });
     }
   }
-  // QA decision 4: a short task that is due very soon can still be done if the user starts right away
+  // a short task that is due very soon can still be done if the user starts right away
   const now = startNowSession(inp, task);
   if (now) out.splice(marginOnly ? out.findIndex((o) => o.id === "bare") + 1 : 0, 0, { id: "now", title: "Do it now", cost: `Starts a ${fmtDur(lenMin(now))} session right away, until ${fmtTime(now.end)}.`, startNow: true });
   // move the deadline: the earliest later day on which the whole task fits (checked by re-planning)

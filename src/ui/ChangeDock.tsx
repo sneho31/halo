@@ -11,7 +11,7 @@ import { useTheme } from "./ThemeProvider";
 import { radius, TOUCH } from "./theme";
 
 /**
- * Changes HALO made by itself (3.1, 3.7), floating above the tab bar. Small changes: what moved, with Undo for each,
+ * Changes HALO made by itself, floating above the tab bar. Small changes: what moved, with Undo for each,
  * Undo all and Looks good. Bigger ones (more than 3, or past tomorrow): nothing moves until the user approves.
  */
 export function ChangeDock() {
@@ -56,10 +56,10 @@ export function ChangeDock() {
         </View>
         {(!asking || review) && list(!asking)}
         <View style={s.foot}>
-          <Pressable accessibilityRole="button" onPress={() => { setReview(false); asking ? st.keepOldPlan() : st.undoChange(); }} style={[s.btn, { borderColor: c.lineStrong, borderWidth: 1.5 }]}>
+          <Pressable accessibilityRole="button" onPress={() => { setReview(false); if (asking) st.keepOldPlan(); else st.undoChange(); }} style={[s.btn, { borderColor: c.lineStrong, borderWidth: 1.5 }]}>
             <Text style={[s.btnTxt, { color: c.ink }]}>{asking ? copy.change.keepOld : copy.change.undoAll}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => { if (asking && !review) setReview(true); else { setReview(false); asking ? st.approveChange() : st.dismissChange(); } }}
+          <Pressable accessibilityRole="button" onPress={() => { if (asking && !review) setReview(true); else { setReview(false); if (asking) st.approveChange(); else st.dismissChange(); } }}
             style={({ pressed }) => [s.btn, { backgroundColor: asking && !review ? c.primarySoft : pressed ? c.primaryPress : c.primary }]}>
             <Text style={[s.btnTxt, { color: asking && !review ? c.onPrimarySoft : c.onPrimary }]}>{asking ? (review ? copy.change.apply : copy.change.review) : copy.change.ok}</Text>
           </Pressable>

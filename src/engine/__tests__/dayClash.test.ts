@@ -1,5 +1,6 @@
 import { bookings, clashesOf, clashesOn, daysOn, dayList, fixFor, freeOn, laterNight, occupancy, overlapOn, partOn, slotsOf, tailOn, totalOverlap, type Booking } from "../dayClash";
-import type { Commitment } from "../types";
+import { blocksOfDay } from "../planner";
+import type { Commitment, Profile } from "../types";
 
 const WD = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const profile = { sleep: 23 * 60, wake: 7 * 60, workDays: [0, 1, 2, 3, 4, 5, 6], workStart: 570, workEnd: 855, restDays: [0] };
@@ -52,6 +53,14 @@ describe("what is booked in a week", () => {
     expect(pairs).toHaveLength(1);
     expect(pairs[0]).toMatchObject({ a: { id: "work" }, b: { id: "meet" }, minutes: 15 });
     expect(fixFor(pairs[0])).toEqual({ id: "meet", s: 855, e: 18 * 60 });
+  });
+
+  it("a whole day off overlaps nothing and stops nothing", () => {
+    const off: Commitment = { id: "off", title: "Day off", days: [], date: "2026-12-24", start: 0, end: 1440 };
+    const t = { d: 4, key: "2026-12-24" }, cms = [{ ...gym, days: [4] }, off], booked = bookings({ ...profile, workDays: [] }, cms);
+    expect(booked.map((b) => b.id)).toEqual(["sleep", "gym"]);
+    expect(clashesOn(booked, t)).toEqual([]);
+    expect(freeOn(booked, [t])).toEqual([{ start: 420, end: 480 }, { start: 570, end: 1380 }]);
   });
 
   it("moves a block off sleep, never sleep itself", () => {
@@ -156,5 +165,14 @@ describe("what is booked in a week", () => {
     expect(dayList([2, 4], WD)).toBe("Tu Th");
     expect(dayList([1, 2, 3, 4, 5], WD)).toBe("Mo–Fr");
     expect(dayList([0, 1, 2, 3, 4, 5, 6], WD)).toBe("every day");
+  });
+});
+
+describe("a day off with a bedtime after midnight", () => {
+  it("is on its own date, not on the evening before (found on the phone, 24 Dec)", () => {
+    const p: Profile = { ...profile, sleep: 60, wake: 510, workDays: [], dailyLimit: 240, reservePct: 0.3, chronotype: null, assumed: [] };
+    const off: Commitment = { id: "off", title: "Day off", days: [], date: "2026-12-24", start: 0, end: 1440 };
+    const on = (d: number) => blocksOfDay(new Date(2026, 11, d).getTime(), p, [off]).map((b) => b.id);
+    expect([on(23), on(24), on(25)]).toEqual([[], ["off"], []]);
   });
 });

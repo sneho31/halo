@@ -6,6 +6,7 @@ What changed for people who use HALO, newest first. Versions follow [Semantic Ve
 
 ### Added
 - A bar offers to restart HALO when a new version has been downloaded, and the You page shows the version with a button to check for a newer one.
+- "Did you do these sessions?": after a new due date or length, HALO asks about the task's sessions from earlier today that aren't marked done, and plans that work again.
 
 ### Changed
 - Page titles and HALO's questions stand on top; everything you touch starts nearer the middle, within reach of your thumb.

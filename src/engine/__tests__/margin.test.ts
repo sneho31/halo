@@ -1,6 +1,6 @@
 /* The margin gives way first (2026-12-22): it is trimmed only as much as needed, and never the user's own hours. */
 import fc from "fast-check";
-import { corrected, fitOptions, isActive, makeRoom, marginSteps, ownShort, ownTime, planAll, planMargin } from "../planner";
+import { corrected, fitOptions, isActive, makeRoom, marginSteps, ownShort, ownTime, planAll, planMargin, trimMargins } from "../planner";
 import { problems } from "../testing/invariants";
 import { addDays, atMinutes, MIN } from "../time";
 import type { PlanInput, Profile, Session, Task } from "../types";
@@ -135,4 +135,27 @@ test("in random weeks, every trim that is offered really fits, keeps the rules a
     }
   }), { numRuns: Number(process.env.PROPERTY_RUNS ?? 200) });
   expect(offered).toBeGreaterThan(20);   // the property must not pass by never offering one
+});
+
+test("in random weeks, trimming other margins only shortens, never below anyone's own hours, and only when it helps", () => {
+  const q = (lo: number, hi: number) => fc.integer({ min: lo / 15, max: hi / 15 }).map((n) => n * 15);
+  const taskArb = (i: number) => fc.record({ days: fc.integer({ min: 1, max: 6 }), estimate: q(60, 720), type: fc.constantFrom("focus" as const, "routine" as const, "learning" as const) })
+    .map((r) => T(`t${i}`, r.estimate, { deadline: due(r.days), type: r.type }));
+  let helped = 0;
+  fc.assert(fc.property(fc.record({ limit: q(120, 480), tasks: fc.tuple(taskArb(0), taskArb(1), taskArb(2)), last: taskArb(3) }), ({ limit, tasks, last }) => {
+    const base: PlanInput = { now, profile: { ...profile, dailyLimit: limit }, commitments: [], tasks, sessions: [], overrides: {} };
+    const sessions = planAll(base, { keepExisting: true }).sessions;
+    const inp = { ...base, sessions, tasks: [...tasks, last] };
+    const r = trimMargins(inp, last.id);
+    if (!r) return;
+    if (r.from.length) helped++;
+    expect(problems({ ...inp, tasks: [...tasks, { ...last, margin: 0 }] }, r.sessions)).toEqual([]);
+    for (const t of tasks) {
+      if (ownShort(t, sessions)) continue;
+      expect(ownShort(t, r.sessions)).toBe(0);
+      expect(mins(r.sessions, t.id)).toBeLessThanOrEqual(mins(sessions, t.id));
+      for (const s of r.sessions.filter((x) => x.taskId === t.id)) expect(sessions.some((b) => b.id === s.id && b.start === s.start && b.end >= s.end)).toBe(true);
+    }
+  }), { numRuns: Number(process.env.PROPERTY_RUNS ?? 100) });
+  expect(helped).toBeGreaterThan(5);
 });

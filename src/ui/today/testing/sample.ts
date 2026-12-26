@@ -1,10 +1,10 @@
 /*
-  Sample day for building the Today screen (task 1.9). Replaced by the real database in task 2.3.
+  A sample day for the tests of the Today screen.
   The clock is fixed at 19:05 today so the screen always shows a session in progress.
 */
-import { DEFAULT_PROFILE } from "../../db/repo";
-import { atMinutes, MIN, startOfDay } from "../../engine/time";
-import type { PlanInput, Session, Task } from "../../engine/types";
+import { DEFAULT_PROFILE } from "../../../db/repo";
+import { atMinutes, MIN, startOfDay } from "../../../engine/time";
+import type { PlanInput, Session, Task } from "../../../engine/types";
 
 export function sampleDay(real = Date.now()): PlanInput {
   const day = startOfDay(real);

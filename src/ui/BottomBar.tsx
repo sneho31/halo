@@ -119,7 +119,6 @@ function AddButton({ onTap = () => router.push("/add"), onSpoken }: { onTap?: ()
 function ListenCard({ cancel, starting, text, levels }: { cancel: boolean; starting: boolean; text: string; levels: SharedValue<number[]> }) {
   const { c } = useTheme();
   const { width } = useWindowDimensions();
-  const w = Math.min(320, width - 32);
   const p = useMemo(() => (text ? parseTask(text, appNow()) : null), [text]);
   const chips: { icon: typeof Clock; label: string }[] = [];
   if (p?.kind === "task") {

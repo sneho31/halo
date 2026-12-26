@@ -2,15 +2,15 @@ import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { askGemma, loadModel, unloadModel, type GemmaRun } from "../ai/gemma";
-import { MESSY, passes, score, total, type Answer } from "../ai/messyCases";
-import { deleteModel, getModel, MODEL_BYTES, useModel } from "../ai/model";
-import { parseTask } from "../ai/ruleParser";
-import { DEMO_TOOLS } from "../state/demo";
-import type { TaskType } from "../engine/types";
-import { Pill } from "../ui/kit";
-import { useTheme } from "../ui/ThemeProvider";
-import { radius, space, TOUCH } from "../ui/theme";
+import { askGemma, loadModel, unloadModel, type GemmaRun } from "../../ai/gemma";
+import { MESSY, passes, score, total, type Answer } from "../../ai/messyCases";
+import { deleteModel, getModel, MODEL_BYTES, useModel } from "../../ai/model";
+import { parseTask } from "../../ai/ruleParser";
+import { DEMO_TOOLS } from "../../state/demo";
+import type { TaskType } from "../../engine/types";
+import { Pill } from "../../ui/kit";
+import { useTheme } from "../../ui/ThemeProvider";
+import { radius, space, TOUCH } from "../../ui/theme";
 
 /** What we expect for each sentence (null = the text gives no effort, so Gemma must not invent one). */
 const CASES: { text: string; type: TaskType; minutes: number | null }[] = [
@@ -99,7 +99,7 @@ function GemmaTest() {
   });
   // development: halo://gemma?auto=messy runs the messy test by itself (results go to the log)
   const { auto } = useLocalSearchParams<{ auto?: string }>();
-  useEffect(() => { if (__DEV__ && auto === "messy" && ready) void messyTest(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (__DEV__ && auto === "messy" && ready) void messyTest(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect
   const remove = () => run(async () => { await unloadModel(); deleteModel(); setRuns([]); setStatus("Model deleted."); });
   const line = model.at === "getting" ? `Downloading… ${Math.floor((model.got / MODEL_BYTES) * 100)}%` : model.at === "failed" ? "The download stopped." : status;
 

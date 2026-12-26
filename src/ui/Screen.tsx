@@ -17,15 +17,14 @@ import { useTheme } from "./ThemeProvider";
 import { radius, space, TOUCH, type } from "./theme";
 
 /*
-  A tab screen. Two kinds of header:
-  - hero ("today" / "you"): the deep teal band with HALO's art; the light body is lifted over it with round corners.
-  - plain: title on the page background (Week, Tasks).
+  A tab screen with the deep teal band and HALO's art on top (Today, You); the light body is lifted over it with round
+  corners. Week and Tasks are a TallPage: their name stands big above what can be touched.
   The status bar turns solid once content scrolls under it; `minibar` slides in once the header has scrolled away.
 */
 export function Screen({ hero, header, minibar, minibarAfter = 0, scrollRef, children }: {
-  hero?: "today" | "you"; header: ReactNode; minibar?: ReactNode; minibarAfter?: number; scrollRef?: RefObject<ScrollViewInstance | null>; children?: ReactNode;
+  hero: "today" | "you"; header: ReactNode; minibar?: ReactNode; minibarAfter?: number; scrollRef?: RefObject<ScrollViewInstance | null>; children?: ReactNode;
 }) {
-  const { c, mode } = useTheme();
+  const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [scrolled, setScrolled] = useState(false);
@@ -56,7 +55,7 @@ export function Screen({ hero, header, minibar, minibarAfter = 0, scrollRef, chi
 
   return (
     <Animated.View style={[{ flex: 1 }, rootStyle]}>
-      <StatusBar style={hero || mode !== "light" ? "light" : "dark"} />
+      <StatusBar style="light" />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={{ flexGrow: 1 }}
@@ -72,20 +71,20 @@ export function Screen({ hero, header, minibar, minibarAfter = 0, scrollRef, chi
         <Animated.View
           onLayout={(e) => { headH.current = e.nativeEvent.layout.height; }}
           style={[s.header, { paddingTop: insets.top + space[3] }, // pitch black: the header has no visible edge, so the room for the lifted body would be an empty gap
-          hero && { paddingBottom: c.heroA === c.bg ? 26 : hero === "you" ? 40 + 26 : 34 + 26 }, opens && headStyle]}
+          { paddingBottom: c.heroA === c.bg ? 26 : hero === "you" ? 40 + 26 : 34 + 26 }, opens && headStyle]}
         >
-          {hero && <HeroBackground flat={flat} />}
+          <HeroBackground flat={flat} />
           {hero === "today" && <HeroArt />}
           {hero === "you" && <HeroArt wide width={width} />}
           {header}
         </Animated.View>
-        <Animated.View ref={sheet} collapsable={false} style={[s.body, { backgroundColor: c.bg, paddingBottom: barHeight(insets.bottom) + space[4] }, hero && s.lifted, opens && sheetStyle]}>
+        <Animated.View ref={sheet} collapsable={false} style={[s.body, { backgroundColor: c.bg, paddingBottom: barHeight(insets.bottom) + space[4] }, s.lifted, opens && sheetStyle]}>
           {children}
         </Animated.View>
       </ScrollView>
 
       {/* the status bar area turns solid once something scrolls under it */}
-      <View pointerEvents="none" style={[s.statusFill, { height: insets.top, backgroundColor: hero ? c.heroA : c.bg, opacity: scrolled ? 1 : 0 }]} />
+      <View pointerEvents="none" style={[s.statusFill, { height: insets.top, backgroundColor: c.heroA, opacity: scrolled ? 1 : 0 }]} />
       {minibar && (
         <Animated.View style={[s.mini, { top: insets.top, backgroundColor: c.heroA }, miniStyle]} pointerEvents={mini ? "auto" : "none"}>
           {minibar}
@@ -115,9 +114,9 @@ function HeroBackground({ flat }: { flat: boolean }) {
   );
 }
 
-/** Kicker + big title, with HALO's face on the right (hero) or optional controls (plain). */
-export function ScreenTitle({ kicker, title, onHero, face, right, onFaceLongPress, onFacePress }: {
-  kicker?: string; title: string; onHero?: boolean; face?: boolean; right?: ReactNode; onFaceLongPress?: () => void; onFacePress?: () => void;
+/** Kicker + big title, with HALO's face on the right. */
+export function ScreenTitle({ kicker, title, onHero, face, onFaceLongPress, onFacePress }: {
+  kicker?: string; title: string; onHero?: boolean; face?: boolean; onFaceLongPress?: () => void; onFacePress?: () => void;
 }) {
   const { c } = useTheme();
   return (
@@ -126,13 +125,12 @@ export function ScreenTitle({ kicker, title, onHero, face, right, onFaceLongPres
         {kicker && <Text style={[s.kicker, { color: onHero ? c.onHero2 : c.ink3 }]}>{kicker}</Text>}
         <Text accessibilityRole="header" style={[s.title, { color: onHero ? c.onHero : c.ink }]}>{title}</Text>
       </View>
-      {right}
       {face && <HaloFace onHero={onHero} onLongPress={onFaceLongPress} onPress={onFacePress} />}
     </View>
   );
 }
 
-/** Empty state for the plain screens: what the screen is for and one action (UX principle L12). */
+/** Empty state for the plain screens: what the screen is for and one action. */
 export function EmptyCard({ title, body, action }: { title: string; body: string; action: string }) {
   const { c } = useTheme();
   return (

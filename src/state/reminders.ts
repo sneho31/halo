@@ -1,12 +1,13 @@
 /*
-  Which reminders to schedule (task 3.10, Blueprint S5). Pure, so it is easy to test: the plan goes in, a list of
+  Which reminders to schedule. Pure, so it is easy to test: the plan goes in, a list of
   notifications comes out. notify.ts hands the list to the phone.
 */
 import * as copy from "../copy";
 import { boundaries, type FocusRun } from "../engine/focusRun";
 import { isActive } from "../engine/planner";
 import { addDays, dayKey, dayOf, fmtDur, fmtTime, MIN, minutesOfDay } from "../engine/time";
-import type { PlanInput, Profile } from "../engine/types";
+import type { Mine, PlanInput, Profile } from "../engine/types";
+import { ringsAt, whenText } from "./mine";
 
 /** Minutes before a session that its reminder comes. */
 export const LEAD_MIN = 10;
@@ -18,11 +19,12 @@ export const MAX_REMINDERS = 50;
 export interface Reminder {
   id: string;
   at: number;
-  kind: "session" | "checkin" | "focus";
+  kind: "session" | "checkin" | "focus" | "mine";
   title: string;
   body: string;
   sessionId?: string;
   taskId?: string;
+  mineId?: string;
 }
 
 export interface ReminderPrefs {
@@ -40,6 +42,8 @@ export interface ReminderPrefs {
   scope?: "all" | "first";
   /** a running focus timer: its breaks and end are announced, and session reminders wait until it ends */
   focus?: { run: FocusRun; title: string } | null;
+  /** the reminders the user set */
+  mine?: Mine[];
 }
 
 /** Quiet hours are the user's own night: nothing arrives between bedtime and waking up. */
@@ -106,5 +110,8 @@ export function planReminders(input: PlanInput, now: number, prefs: ReminderPref
     }
   }
 
-  return out.sort((a, b) => a.at - b.at).slice(0, MAX_REMINDERS);
+  // the user's own come at the time they picked: at night too, during focus too, and weeks ahead, as HALO may not be opened before
+  const mine = (prefs.mine ?? []).filter((r) => !r.done && ringsAt(r) > now).sort((a, b) => ringsAt(a) - ringsAt(b)).slice(0, MAX_REMINDERS)
+    .map((r): Reminder => ({ id: `m-${r.id}`, at: ringsAt(r), kind: "mine", mineId: r.id, title: r.title, body: r.at > ringsAt(r) ? whenText(r.at, ringsAt(r)) : copy.mine.note }));
+  return [...mine, ...out.sort((a, b) => a.at - b.at).slice(0, MAX_REMINDERS - mine.length)].sort((a, b) => a.at - b.at);
 }

@@ -8,6 +8,9 @@ import { micAllowed, pushLevel, startListening, type Listening, type VoiceProble
  */
 export const WARM_MS = 150;
 
+/** The phone's own clock: waiting for words is never sped up by the demo tools. */
+const realNow = () => Date.now();
+
 /** One listening's state. `over` settles when it has ended and handed over its words. */
 function idle() {
   let ended = () => {};
@@ -59,7 +62,7 @@ export function useVoice(onProblem: (p: VoiceProblem) => void) {
     const me = r.current;   // this listening only: a later one has its own timer
     const beat = setInterval(() => { if (!me.live) clearInterval(beat); else if (!me.heard) level(0); }, 90);
     const patient = !!opts?.waitMs;
-    const until = Date.now() + (opts?.waitMs ?? 0);
+    const until = realNow() + (opts?.waitMs ?? 0);
     // the person is done: nothing said within the wait, or a long enough pause after the last words
     let quiet: ReturnType<typeof setTimeout> | null = null;
     const doneSoon = (ms: number) => {
@@ -68,7 +71,7 @@ export function useVoice(onProblem: (p: VoiceProblem) => void) {
     };
     if (patient) doneSoon(opts!.waitMs!);
     // nothing said yet, nobody stopped it, and still within the wait: listen again instead of giving up
-    const again = () => patient && me.live && !me.stopping && Date.now() < until && !me.text.trim();
+    const again = () => patient && me.live && !me.stopping && realNow() < until && !me.text.trim();
     const end = () => { if (quiet) clearTimeout(quiet); if (me === r.current) settle(); };
     const listen = async (): Promise<void> => {
       const rec = await startListening({
@@ -118,7 +121,7 @@ export function useVoice(onProblem: (p: VoiceProblem) => void) {
     r.current.done = resolve;
     r.current.stopping = true;
     setStarting(false);
-    r.current.rec ? r.current.rec.stop() : settle();
+    if (r.current.rec) r.current.rec.stop(); else settle();
     setTimeout(() => { if (r.current.done === resolve) settle(); }, 1500);
   });
 

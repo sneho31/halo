@@ -23,7 +23,7 @@ import { useClock } from "../ui/useClock";
 
 const INK = "#0E2A2E";
 
-/** Full-screen focus mode (W10): rounds of focus with breaks inside the planned session. No mascot while you focus (M6). */
+/** Full-screen focus mode: rounds of focus with breaks inside the planned session. No mascot while you focus. */
 export default function FocusMode() {
   const { c, mode: theme } = useTheme();
   const insets = useSafeAreaInsets();

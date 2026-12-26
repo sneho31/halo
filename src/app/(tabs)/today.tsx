@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useShallow } from "zustand/react/shallow";
 import * as copy from "../../copy";
-import { addDays, fmtDur, fmtLong, MIN, planDay } from "../../engine/time";
+import { addDays, dayKey, fmtDur, fmtLong, MIN, planDay, weekday } from "../../engine/time";
 import { stripEvents } from "../../calendar/rules";
 import { CalendarCards, CalStrip } from "../../ui/calendar/parts";
 import { planInputOf, usePlan } from "../../state/store";
@@ -34,12 +34,13 @@ function Today() {
   const plan = usePlan(useShallow((s) => ({ now: s.now, profile: s.profile, tasks: s.tasks, sessions: s.sessions, commitments: s.commitments, calBlocks: s.calBlocks })));
   const input = useMemo(() => planInputOf(plan), [plan]);
   const { now } = plan;
+  const reminders = usePlan((s) => s.mine);
   const up = nextUp(plan.sessions, now);
   const upTask = up && plan.tasks.find((t) => t.id === up.taskId);
   const status = statusLine(plan.sessions, now);
-  // any task that doesn't fully fit before its deadline: the badge says so and opens Make it fit (as in the prototype)
+  // any task that doesn't fully fit before its deadline: the badge says so and opens Make it fit
   const risky = useMemo(() => plan.tasks.filter((t) => taskStatus(t, plan.sessions) === "risk"), [plan.tasks, plan.sessions]);
-  const parts = useMemo(() => (input ? buildDay(input, now) : []), [input, now]);
+  const parts = useMemo(() => (input ? buildDay(input, now, reminders) : []), [input, now, reminders]);
   const hasTasks = plan.tasks.length > 0;
   const label = up ? nextLabel(up, now) : "";
   const run = usePlan((st) => st.focusRun);
@@ -50,6 +51,8 @@ function Today() {
   const checkDue = !!input && checkInDue(input, now, prefs.checkinAt, prefs.checkedIn);
   const cal = usePlan(useShallow((st) => ({ s: st.cal, events: st.calEvents, choices: st.calChoices })));
   const today = planDay(now);
+  // a rest day with open work: one tap makes it a work day, just this once
+  const restToday = !!input && hasTasks && input.profile.restDays.includes(weekday(today)) && !(input.overrides[dayKey(today)] > 0) && plan.tasks.some((t) => !t.done);
   const strip = useMemo(() => (cal.s.connected ? stripEvents(cal.events, cal.s, cal.choices, today, addDays(today, 1)) : []), [cal, today]);
 
   const header = (
@@ -102,6 +105,15 @@ function Today() {
 
   return (
     <Screen hero="today" header={header} minibar={minibar} minibarAfter={150}>
+      {restToday && (
+        <View style={[s.check, { backgroundColor: c.surfaceTint }, c.flat && { borderWidth: 1, borderColor: c.line }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.checkTitle, { color: c.ink }]}>{copy.today.restTitle}</Text>
+            <Text style={[s.checkSub, { color: c.ink2 }]}>{copy.today.restBody}</Text>
+          </View>
+          <Button kind="tonal" onPress={() => usePlan.getState().workToday()}>{copy.today.workToday}</Button>
+        </View>
+      )}
       {checkDue && (
         <View style={[s.check, { backgroundColor: c.surfaceTint }, c.flat && { borderWidth: 1, borderColor: c.line }]}>
           <View style={{ flex: 1 }}>
@@ -113,7 +125,7 @@ function Today() {
       )}
       <CalendarCards />
       <CalStrip items={strip} />
-      {hasTasks || cal.s.connected ? <Timeline parts={parts} now={now} /> : <Text style={[s.placeholder, { color: c.ink2 }]}>{copy.today.planAppears}</Text>}
+      {hasTasks || cal.s.connected || reminders.some((r) => planDay(r.at) === today) ? <Timeline parts={parts} now={now} /> : <Text style={[s.placeholder, { color: c.ink2 }]}>{copy.today.planAppears}</Text>}
     </Screen>
   );
 }

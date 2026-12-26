@@ -52,15 +52,15 @@ test("the new-week question: Monday morning, once, and only with something plann
 
 test("after adding, HALO states what the plan really holds", () => {
   const list = [ses("a", 0), ses("b", 1), ses("c", 1), ses("z", 1, "other")];
-  expect(addedMsg(task(4), list, 0, 0, now)).toMatchObject({ text: 'Done. I planned 3 sessions for "Client proposal" over 2 days before Friday.', kind: "chat", state: "happy" });
-  expect(addedMsg(task(0), [ses("a", 0)], 0, 0, now).text).toBe('Done. I planned 1 session for "Client proposal" before tonight ends.');
-  expect(addedMsg(task(9), [ses("a", 0)], 0, 0, now).text).toContain("before the deadline");   // "Wednesday" would be ambiguous
+  expect(addedMsg(task(4), list, 0, 0, now)).toMatchObject({ text: "I planned 3 sessions before Friday.", kind: "chat", state: "happy" });
+  expect(addedMsg(task(0), [ses("a", 0)], 0, 0, now).text).toBe("I planned 1 session before tonight ends.");
+  expect(addedMsg(task(9), [ses("a", 0)], 0, 0, now).text).toMatch(/before \w{3} \d+ \w{3}\.$/);   // "Wednesday" alone would be ambiguous
 });
 
 test("moves and shortfalls are plan changes, so Quiet still shows them", () => {
   const moved = addedMsg(task(1), [ses("a", 0)], 0, 2, now, undo);
   expect(moved).toMatchObject({ kind: "change", undo });
-  expect(moved.text).toContain("I moved 2 later-due sessions");
+  expect(moved.text).toContain("I moved 2 sessions of tasks due later");
   const part = addedMsg(task(1), [ses("a", 0)], 45, 0, now);
   expect(part).toMatchObject({ kind: "change", state: "worried" });   // a deadline at risk
   expect(part.text).toContain("45 m");

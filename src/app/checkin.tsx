@@ -16,7 +16,7 @@ import { TallTitle } from "../ui/TallTitle";
 import { Button } from "../ui/Button";
 import { radius, TOUCH } from "../ui/theme";
 
-/** The evening check-in (W7): one card per task, slide to how long you worked on it. Under a minute, no blame. */
+/** The evening check-in: one card per task, slide to how long you worked on it. Under a minute, no blame. */
 export default function CheckIn() {
   const { c } = useTheme();
   const plan = usePlan(useShallow((s) => ({ now: s.now, profile: s.profile, tasks: s.tasks, sessions: s.sessions, commitments: s.commitments, calBlocks: s.calBlocks })));
@@ -34,7 +34,7 @@ export default function CheckIn() {
             {cards.map((k) => <Card key={k.task.id} k={k} value={worked[k.task.id] ?? k.expected} onChange={(v) => setWorked((w) => ({ ...w, [k.task.id]: v }))} />)}
           </>
         ) : (
-          // empty (Blueprint 5.7): what this screen is for, and a way out
+          // empty: what this screen is for, and a way out
           <View style={s.empty}><TallTitle above={above} halo="happy" title={copy.checkIn.nothing} sub={copy.checkIn.nothingBody} /></View>
         )}
       </ScrollView>

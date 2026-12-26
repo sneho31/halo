@@ -27,6 +27,19 @@ export function useAfterTyping(run: () => void): () => void {
   };
 }
 
+/**
+ * Closing the keyboard with Back leaves the field too (Android would keep it focused). A moment later, because going from
+ * letters to digits can close and open the keyboard as well.
+ */
+export function useLeaveWithKeyboard(focused: boolean, input: RefObject<ComponentRef<typeof TextInput> | null>): void {
+  useEffect(() => {
+    if (!focused) return;
+    let t: ReturnType<typeof setTimeout>;
+    const sub = Keyboard.addListener("keyboardDidHide", () => { t = setTimeout(() => { if (!Keyboard.isVisible()) input.current?.blur(); }, 120); });
+    return () => { clearTimeout(t); sub.remove(); };
+  }, [focused, input]);
+}
+
 export interface TimeInputHandle { focus: () => void }
 
 /** How far the times grow with the phone's text size: 24 px in a row, 38 px in the big box. */
@@ -83,14 +96,7 @@ export function TimeInput({ label, labelId, value, onTime, large, active, onActi
     setDraft(t);
     typing = late;
   };
-  // closing the keyboard with Back leaves the box too (Android would keep it focused). A moment later, because going
-  // from letters to digits can close and open the keyboard as well.
-  useEffect(() => {
-    if (!focused) return;
-    let t: ReturnType<typeof setTimeout>;
-    const sub = Keyboard.addListener("keyboardDidHide", () => { t = setTimeout(() => { if (!Keyboard.isVisible()) input.current?.blur(); }, 120); });
-    return () => { clearTimeout(t); sub.remove(); };
-  }, [focused]);
+  useLeaveWithKeyboard(focused, input);
 
   const size = large ? 24 : 16;
   const box = (

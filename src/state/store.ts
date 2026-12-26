@@ -4,35 +4,34 @@ import * as copy from "../copy";
   plus the current time. Screens read from here; actions write to the database through service.ts.
 */
 import { create } from "zustand";
-import type { Parsed } from "../ai/ruleParser";
+import { parseTask, type Parsed } from "../ai/ruleParser";
 import { getDb } from "../db/client";
 import { askQueued } from "../ai/useGemma";
-import { tidy } from "../ai/refine";
+import { nameOnly } from "../ai/refine";
 import { remember, type Learned } from "../ai/learned";
-import { deleteCommitment, dropGuessedWork, pruneChangeSets, saveCommitment, getMeta, getOverrides, getTask, saveTask, getSettings, listCommitments, listSessions, listTasks, savePlan, saveSettings, setMeta, setOverrides, wipeAll, wipePlan } from "../db/repo";
-import { busyIntervalsFor, corrected, isActive, unpinInside } from "../engine/planner";
+import { deleteCommitment, dropGuessedWork, pruneChangeSets, saveCommitment, getMeta, getMine, setMine, newId, getOverrides, getTask, saveTask, getSettings, listCommitments, listSessions, listTasks, savePlan, saveSettings, setMeta, setOverrides, wipeAll, wipePlan, calendarBlocks, clearCal, getCal, getCalChoices, getCalEvents, getCalLater, setCal, setCalChoices, setCalLater } from "../db/repo";
+import { busyIntervalsFor, corrected, isActive, ownShort, unpinInside } from "../engine/planner";
 import { appNow, clockOffset, setClockOffset, travelTo } from "./clock";
 import { seedDemo } from "./demo";
 import { startStep, type Step } from "../onboarding/steps";
 import { addedMsg, firstView, newWeek, quote, sessionDoneMsg, UNDO_FRESH_MS, type HaloMsg, type HaloView } from "./voice";
-import { editTask, removeTask, restoreSnapshot, setSessionDone, setSessionPinned, setTaskDone, takeSnapshot, type PlanEdit, type Snapshot } from "./taskActions";
+import { editTask, missedOf, removeTask, settleMissed, restoreSnapshot, setSessionDone, setSessionPinned, setTaskDone, takeSnapshot, mineSnapshot, type PlanEdit, type Snapshot } from "./taskActions";
 import { ignoredRun, shouldAskAboutReminders } from "./ignored";
 import { addToLog, readLog } from "./haloLog";
-import { STEP_PROMPT_MIN } from "../ai/firstStep";
-import { answered, askAfterAdd, askFirstStep, askLaterNight, askOnNewDay, remindAsk, weekAsk, type Ask, type AskId, type Option } from "./questions";
-import { atMinutes, dayKey, fmtDate, fmtDur, fmtTime, planDay, WD, WD_LONG, weekday, relSessionLower, setClock12, setNight } from "../engine/time";
+import { answered, askAboutPlan, askFirstStep, askLaterNight, askOnNewDay, LATER, remindAsk, weekAsk, type Ask, type AskId, type Option } from "./questions";
+import { atMinutes, dayKey, fmtDate, fmtDur, fmtTime, planDay, WD, WD_LONG, weekday, relDayLower, relSessionLower, setClock12, setNight, whole } from "../engine/time";
 import { feel, setFeel } from "../ui/feel";
 import { isTheme, type Mode, type ThemeKey } from "../ui/theme";
-import type { Commitment, FitOption, Move, PlanInput, Profile, Session, Task } from "../engine/types";
+import type { Commitment, FitOption, Mine, Move, PlanInput, Profile, Session, Task } from "../engine/types";
 import { notifyAllowed, syncReminders, type ReminderResponse } from "./notify";
 import { planReminders } from "./reminders";
+import { kept, ringsAt, whenLower } from "./mine";
 import { learnedFactor, learnFrom, readBook } from "./calibration";
 import { applyBlock, applyMove, PART_HOURS } from "./commands";
 import { DEFAULT_FOCUS, type FocusCfg } from "../engine/focus";
 import { elapsedMs, pauseRun, reshapeRun, totalMs, resumeRun, runState, skipRun, startRun, type FocusRun } from "../engine/focusRun";
 import { bookings, clashesOf, totalOverlap, upcoming, type Booking } from "../engine/dayClash";
 import { Platform } from "react-native";
-import { calendarBlocks, clearCal, getCal, getCalChoices, getCalEvents, getCalLater, setCal, setCalChoices, setCalLater } from "../db/repo";
 import { demoSource } from "../calendar/demo";
 import { googleSource } from "../calendar/google";
 import { keyOf, pendingEvents } from "../calendar/rules";
@@ -52,6 +51,13 @@ interface PlanState {
   tasks: Task[];
   sessions: Session[];
   commitments: Commitment[];
+  /** the reminders the user set (not tasks) */
+  mine: Mine[];
+  /** Set a reminder. `quiet`: whoever asked shows it itself (the add sheet over the home screen). */
+  addMine: (r: Pick<Mine, "title" | "at" | "lead">, quiet?: boolean) => void;
+  editMine: (id: string, patch: Partial<Pick<Mine, "title" | "at" | "lead">>) => void;
+  finishMine: (id: string, done: boolean) => void;
+  deleteMine: (id: string) => void;
   /** a change HALO made by itself (shown in the change card), or one waiting for the user's OK */
   change: ChangeCard | null;
   approveChange: () => void;
@@ -63,7 +69,7 @@ interface PlanState {
   focusRun: FocusRun | null;
   /** tasks whose title Gemma is still tidying (planned before it answered) */
   tidying: string[];
-  /** lengths the user corrected, remembered for tasks like them (3.6) */
+  /** lengths the user corrected, remembered for tasks like them */
   learned: Learned[];
   forgetLearned: () => void;
   /** Gemma reads the sentence again after "Plan it" and tidies the title only (never what was planned). */
@@ -76,6 +82,8 @@ interface PlanState {
   plan: (p: Parsed, text: string, edit?: TaskEdit) => (AddResult & { kind: "task" | "commitment"; title: string; taskId: string | null }) | null;
   /** Change the user's day (limits, rest days, focus time…) and re-plan around it. `confirmed` fields stop being "assumed". */
   updateProfile: (patch: Partial<Profile>, confirmed?: string[], fresh?: boolean) => void;
+  /** Today is a rest day, but the user can work: today gets the usual daily limit, once, and the work is planned again. */
+  workToday: () => void;
   /** The first run: which step it is on (saved, so closing the app continues there), and its first task. */
   welcome: Step;
   firstTask: string | null;
@@ -103,7 +111,7 @@ interface PlanState {
   /** Move one session: HALO picks the time, or the user did (pinned). */
   moveSession: (id: string) => void;
   moveSessionTo: (id: string, start: number) => void;
-  /** Focus mode (4.2): start a session's timer, pause or resume it, skip to the next part, and finish. */
+  /** Focus mode: start a session's timer, pause or resume it, skip to the next part, and finish. */
   startFocus: (id: string) => void;
   pauseFocus: () => void;
   skipFocus: () => void;
@@ -115,10 +123,10 @@ interface PlanState {
   extendFocus: (min: number) => void;
   /** Use one way to make a task fit; true when it started a session now (the caller opens focus mode). */
   chooseFit: (taskId: string, opt: FitOption) => boolean;
-  /** Plan commands (W13), after the preview: make a time busy, or move a session there. */
+  /** Plan commands, after the preview: make a time busy, or move a session there. */
   runBlock: (c: Commitment, useNextFree: boolean) => void;
   runMove: (sessionId: string, start: number, longer?: { day: number; cap: number }) => void;
-  /** "Plan my week fresh" (W10): everything not pinned or done is planned again from now, with Undo. */
+  /** "Plan my week fresh": everything not pinned or done is planned again from now, with Undo. */
   freshStart: () => void;
   /** Add or change a fixed time from the form; what it moves is shown (or asked first) in the change card. */
   /** false when it would sit on top of something (nothing is saved then) */
@@ -128,6 +136,8 @@ interface PlanState {
   /** auto = it went away by itself, so it waits as the dot */
   hideHalo: (auto: boolean) => void;
   newVisit: () => void;
+  /** Opening HALO, or coming back to it: a question the plan raises, or what a first step is (for the first two bigger tasks). */
+  askLater: () => void;
   setTodayScrolled: (on: boolean) => void;
   /** HALO says what "Plan it" did. Called once the Add sheet has closed. */
   tellAdded: (r: AddResult, taskId: string | null, title: string) => void;
@@ -137,6 +147,12 @@ interface PlanState {
   finishSession: (id: string, done: boolean) => void;
   pinSession: (id: string, pinned: boolean) => void;
   editTask: (id: string, edit: PlanEdit) => void;
+  /** a task to ask about: it got a new due date or length, and has sessions from earlier today that nobody marked */
+  missedAsk: string | null;
+  /** the sessions asked about already: closing the question means no, not "ask me again" */
+  missedSeen: string[];
+  /** The answer: which of the sessions asked about were done; the others are planned again. True when it all fits. */
+  answerMissed: (id: string, asked: string[], did: string[]) => boolean;
 
   /* ---- demo tools (time travel and scenarios) ---- */
   /** Move the app clock to `ms`, or back to the real time with null. Saved, so a reload keeps it. */
@@ -208,6 +224,7 @@ export const usePlan = create<PlanState>((set, get) => ({
   tasks: [],
   sessions: [],
   commitments: [],
+  mine: [],
   cal: NO_CALENDAR,
   calEvents: [],
   calChoices: {},
@@ -217,6 +234,8 @@ export const usePlan = create<PlanState>((set, get) => ({
   calDraft: null,
   calFresh: false,
   focusRun: null,
+  missedAsk: null,
+  missedSeen: [],
   tidying: [],
   learned: [],
   forgetLearned: () => { setMeta(getDb(), "learned", "[]"); setMeta(getDb(), "calibration", "{}"); set({ learned: [] }); },   // both ways HALO learns lengths
@@ -268,7 +287,7 @@ export const usePlan = create<PlanState>((set, get) => ({
     askQueued(text, true)
       .then((r) => {
         const t = get().tasks.find((x) => x.id === taskId);
-        const title = r.answer ? tidy(r.answer.title) : "";
+        const title = r.answer ? nameOnly(r.answer.title, parseTask(text, appNow())) : "";
         // only if the user hasn't renamed it meanwhile, and Gemma's title is really different
         if (!t || t.title !== before || title.length < 2 || title.toLowerCase() === t.title.toLowerCase()) return;
         const db = getDb();
@@ -299,7 +318,7 @@ export const usePlan = create<PlanState>((set, get) => ({
     set({
       welcome: startStep(getMeta(db, "welcome"), tasks.length > 0), firstTask: getMeta(db, "firstTask") ?? null,
       ready: true, now, profile: settings.profile, prefs,
-      tasks, sessions: listSessions(db), commitments: listCommitments(db), focusRun: liveRun(db),
+      tasks, sessions: listSessions(db), commitments: listCommitments(db), mine: kept(getMine(db), now), focusRun: liveRun(db),
       cal: getCal(db), calEvents: getCalEvents(db), calChoices: getCalChoices(db), calLater: getCalLater(db), calBlocks: calendarBlocks(db), learned: readJson<{ list: Learned[] }>(`{"list":${getMeta(db, "learned") || "[]"}}`, { list: [] }).list,
     });
     syncNow(get());
@@ -316,8 +335,8 @@ export const usePlan = create<PlanState>((set, get) => ({
       const hasOpen = tasks.some((t) => !t.done), today = dayKey(planDay(now)), last = getMeta(db, "lastDay");
       const ask = week ? null : askOnNewDay(settings.profile, now, last, hasOpen, askedSet());
       if (last !== today) setMeta(db, "lastDay", today);
-      if (ask) { markAsked(ask.id); get().say({ text: ask.text, state: "explaining", kind: "chat", ask }); }
-      // the reminders aren't helping (4.12): count the ones that went by unused since last time
+      if (ask) { markAsked(ask.id); setMeta(db, "askedDay", today); get().say({ text: ask.text, state: "explaining", kind: "chat", ask }); }
+      // the reminders aren't helping: count the ones that went by unused since last time
       if (prefs.remindSessions) {
         const since = Number(getMeta(db, "remindSeen")) || now;
         const run = ignoredRun(get().sessions, since, now, Number(getMeta(db, "ignoredRun")) || 0);
@@ -339,7 +358,7 @@ export const usePlan = create<PlanState>((set, get) => ({
   plan: (p, text, edit) => {
     const db = getDb();
     const now = appNow();
-    // the user picked the length: remember it for tasks like this one (3.6)
+    // the user picked the length: remember it for tasks like this one
     if (p.kind === "task" && edit?.estimate != null) {
       const book = remember(get().learned, p.title, edit.estimate, now);
       setMeta(db, "learned", JSON.stringify(book));
@@ -356,6 +375,19 @@ export const usePlan = create<PlanState>((set, get) => ({
     get().load();
     if (!task) showChange(get, `${commitment!.title} was added`, result, undo);
     return { ...result, kind: task ? "task" : "commitment", title: task?.title ?? commitment!.title, taskId: task?.id ?? null, fixed: commitment?.id };
+  },
+
+  workToday: () => {
+    const { profile, now } = get();
+    if (!profile) return;
+    set({ halo: null });
+    const undo = takeSnapshot(getDb(), true);
+    const trigger = copy.dayChange.workToday;
+    const key = dayKey(planDay(now));
+    const r = changeAndReplan(getDb(), appNow(), trigger, (tx) => setOverrides(tx, { ...getOverrides(tx), [key]: profile.dailyLimit }), false, undefined, true);   // the tap is the OK: no second question
+    get().load();
+    if (r.moved.length) showChange(get, trigger, r, undo);
+    else get().say({ text: copy.today.workedToday, state: "happy", kind: "chat", undo });
   },
 
   updateProfile: (patch, confirmed = [], fresh = false) => {
@@ -426,6 +458,16 @@ export const usePlan = create<PlanState>((set, get) => ({
   fromReminder: (r) => {
     setMeta(getDb(), "ignoredRun", "0");   // a reminder that was used: the count starts again
     const db = getDb(), now = appNow();
+    if (r.kind === "mine" && r.mineId) {
+      if (r.action === "done") get().finishMine(r.mineId, true);
+      else if (r.action === "snooze") {
+        const at = now + 15 * 60_000;
+        setMine(db, getMine(db).map((x) => (x.id === r.mineId ? { ...x, snoozed: at } : x)));
+        get().load();
+        get().say({ text: copy.mine.snoozed(fmtTime(at)), state: "quiet", kind: "system", feel: "light" });
+      }
+      return;
+    }
     const s = r.sessionId ? get().sessions.find((x) => x.id === r.sessionId) : undefined;
     const t = s && get().tasks.find((x) => x.id === s.taskId);
     if (r.action === "start" && s) get().startFocus(s.id);
@@ -435,6 +477,40 @@ export const usePlan = create<PlanState>((set, get) => ({
       get().load();
       get().say({ text: copy.remind.snoozed(fmtTime(at)), state: "quiet", kind: "system", feel: "light" });
     } else if (r.action === "move" && s && t) get().moveSession(s.id);
+  },
+  addMine: (r, quiet = false) => {
+    const db = getDb(), made: Mine = { ...r, id: newId() };
+    const undo = mineSnapshot(db);
+    setMine(db, [...getMine(db), made]);
+    set({ halo: null });
+    get().load();
+    // the phone's own question comes the first time; without notifications HALO says so instead of promising
+    void (Platform.OS === "web" ? Promise.resolve(true) : notifyAllowed(true)).then((ok) => {
+      if (quiet) return;
+      get().say(ok ? { text: copy.mine.saved(quote(made.title), whenLower(ringsAt(made), appNow())), state: "happy", kind: "chat", undo, feel: "planned" }
+        : { text: copy.mine.silent(quote(made.title)), state: "explaining", kind: "system", undo });
+    });
+  },
+  editMine: (id, patch) => {
+    const db = getDb();
+    setMine(db, getMine(db).map((x) => (x.id === id ? { ...x, ...patch, ...(("at" in patch || "lead" in patch) && { snoozed: undefined }) } : x)));
+    get().load();
+  },
+  finishMine: (id, done) => {
+    const db = getDb(), r = getMine(db).find((x) => x.id === id);
+    if (!r) return;
+    const undo = mineSnapshot(db);
+    setMine(db, getMine(db).map((x) => (x.id === id ? { ...x, done, snoozed: undefined } : x)));
+    get().load();
+    get().say(done ? { text: copy.mine.doneMsg(quote(r.title)), state: "happy", kind: "chat", undo, feel: "taskDone" } : { text: copy.mine.openMsg(quote(r.title)), state: "explaining", kind: "system", undo });
+  },
+  deleteMine: (id) => {
+    const db = getDb(), r = getMine(db).find((x) => x.id === id);
+    if (!r) return;
+    const undo = mineSnapshot(db);
+    setMine(db, getMine(db).filter((x) => x.id !== id));
+    get().load();
+    get().say({ text: copy.mine.deleted(quote(r.title)), state: "quiet", kind: "system", undo, feel: "removed" });
   },
   moveSession: (id) => {
     const db = getDb(), now = appNow();
@@ -527,7 +603,7 @@ export const usePlan = create<PlanState>((set, get) => ({
     get().load();
     const title = quote(t.title), left = opt.left ? fmtDur(opt.left) : null;
     if (started) { get().startFocus(started.id); return true; }
-    const text = opt.margin != null ? (opt.margin ? copy.fit.doneTrim(title, fmtDur(t.estimate), fmtDur(opt.margin)) : copy.fit.doneBare(title, fmtDur(t.estimate))) : opt.deadline ? copy.fit.doneDeadline(title, `${WD[weekday(opt.deadline - 1)]} ${fmtDate(opt.deadline - 1)}`) : opt.room ? copy.fit.doneRoom(title, opt.room, left) : opt.id === "rest" ? copy.fit.doneRest(title, left) : opt.late ? copy.fit.doneLate(title, fmtTime(atMinutes(new Date(`${opt.late.day}T12:00`).getTime(), opt.late.until))) : copy.fit.doneLonger(title);
+    const text = opt.margin != null ? (opt.margin ? copy.fit.doneTrim(title, fmtDur(t.estimate), fmtDur(opt.margin)) : copy.fit.doneBare(title, fmtDur(t.estimate))) : opt.deadline ? copy.fit.doneDeadline(title, `${WD[weekday(opt.deadline - 1)]} ${fmtDate(opt.deadline - 1)}`) : opt.moves ? copy.fit.doneRoom(title, opt.moves.length, left) : opt.id === "rest" ? copy.fit.doneRest(title, left) : opt.late ? copy.fit.doneLate(title, fmtTime(atMinutes(new Date(`${opt.late.day}T12:00`).getTime(), opt.late.until))) : copy.fit.doneLonger(title);
     get().say({ text, state: opt.left ? "explaining" : "happy", kind: "change", undo, feel: "planned" });
     return false;
   },
@@ -592,23 +668,30 @@ export const usePlan = create<PlanState>((set, get) => ({
   },
   hideHalo: (auto) => set({ haloView: auto ? "unread" : "seen" }),
   newVisit: () => set({ spoke: false }),
+  askLater: () => {
+    const { welcome, halo, haloView, tasks, sessions, now } = get(), db = getDb(), today = dayKey(planDay(now));
+    if (welcome !== "done" || (halo?.ask && haloView !== "seen") || getMeta(db, "askedDay") === today) return;   // one question at a time, one a day
+    const speak = (ask: Ask) => { setMeta(db, "askedDay", today); set({ spoke: false }); get().say({ text: ask.text, state: "explaining", kind: "chat", ask }); };   // opening HALO is a new visit
+    const input = planInputOf(get());
+    for (const t of input ? tasks.filter((x) => !x.done && now - x.createdAt >= LATER) : []) {
+      const ask = askAboutPlan(input!, t.id, askedSet());
+      if (ask) { markAsked(ask.id); speak(ask); return; }
+    }
+    const shown = (getMeta(db, "stepLessons") ?? "").split(",").filter(Boolean);
+    const ask = askFirstStep(tasks, sessions, now, shown), id = ask?.options[0].step?.taskId;
+    if (!ask || !id) return;
+    setMeta(db, "stepLessons", [...shown, id].join(","));
+    speak(ask);
+  },
   setTodayScrolled: (on) => set({ todayScrolled: on }),
   tellAdded: (r, taskId, title) => {
     const { welcome, tasks, sessions, say } = get();
     if (welcome !== "done") return;   // the first run shows the plan itself
     const moved = new Set(r.moved.map((m) => m.oldId)).size;
     const t = tasks.find((x) => x.id === taskId);
-    // a question that matters now takes the place of the note (one message per visit); never when there is an Undo to offer
-    const input = planInputOf(get());
-    const ask = t && input && !moved && !r.unplaced ? askAfterAdd(input, t.id, askedSet()) : null;
-    if (ask) { markAsked(ask.id); say({ text: ask.text, state: "explaining", kind: "chat", ask, feel: "planned" }); }
-    else if (t?.factor && !moved && !r.unplaced) say({ text: (t.factor >= 1 ? copy.focus.learnedMore : copy.focus.learnedLess)(fmtDur(corrected(t))), state: "explaining", kind: "chat", feel: "planned" });
-    else if (t && !moved && !r.unplaced && !t.firstStep && t.estimate >= STEP_PROMPT_MIN) {
-      // a bigger task: where it went, then the first small step (asked here rather than in the Add sheet)
-      const step = askFirstStep(t, addedMsg(t, sessions, 0, 0, appNow()).text);
-      say({ text: step.text, state: "explaining", kind: "chat", ask: step, feel: "planned" });
-    }
-    else if (t) say(addedMsg(t, sessions, r.unplaced, moved, appNow(), r.undo && moved ? { tasks: [], sessions: r.undo } : undefined));
+    // only where the task went, and no questions: those wait for a later visit (askLater). What he learned is said once.
+    if (t?.factor && t.margin == null && !moved && !r.unplaced && !r.trimmed && !getMeta(getDb(), "learnedTold")) { setMeta(getDb(), "learnedTold", "true"); say({ text: (t.factor >= 1 ? copy.focus.learnedMore : copy.focus.learnedLess)(fmtDur(corrected(t))), state: "explaining", kind: "chat", feel: "planned" }); }
+    else if (t) say(addedMsg(t, sessions, r.unplaced, moved, appNow(), r.undo && (moved || r.trimmed) ? { tasks: [], sessions: r.undo } : undefined, r.trimmed?.map((x) => tasks.find((y) => y.id === x)?.title ?? "")));
     else if (moved || r.pending) return;   // the change card shows what moved, or asks first
     else {
       const { profile, commitments, now } = get();
@@ -621,6 +704,7 @@ export const usePlan = create<PlanState>((set, get) => ({
     const u = get().halo?.undo;
     if (!u) return;
     restoreSnapshot(getDb(), u, appNow());
+    set({ missedSeen: [] });
     get().load();
     get().say({ text: copy.halo.undone, state: "quiet", kind: "system", feel: "light" });
   },
@@ -646,14 +730,34 @@ export const usePlan = create<PlanState>((set, get) => ({
   pinSession: (id, pinned) => { set({ halo: null }); setSessionPinned(getDb(), id, pinned); get().load(); },
   editTask: (id, e) => {
     const t = get().tasks.find((x) => x.id === id);
-    // the user corrected the length: remember it for tasks like this one, as the Add sheet does (3.6)
+    // the user corrected the length: remember it for tasks like this one, as the Add sheet does
     if (t && e.estimate !== undefined && e.estimate !== t.estimate) {
       const book = remember(get().learned, e.title ?? t.title, e.estimate, appNow());
       setMeta(getDb(), "learned", JSON.stringify(book));
       set({ learned: book });
     }
     if (e.urgent === undefined && e.sessions === undefined && e.deadline === undefined && e.estimate === undefined && e.margin === undefined) { editTask(getDb(), id, e, appNow()); get().load(); }
-    else withUndo(get, () => editTask(getDb(), id, e, appNow()), () => ({ text: copy.halo.planUpdated, state: "quiet", kind: "system" }));
+    else withUndo(get, () => editTask(getDb(), id, e, appNow()), () => {
+      const n = e.deadline !== undefined && !e.open ? getTask(getDb(), id) : undefined;
+      if (!n) return { text: copy.halo.planUpdated, state: "quiet", kind: "system" };
+      const short = ownShort(n, get().sessions), day = whole(relDayLower(n.deadline - 1, appNow()));
+      return { text: short > 0 ? copy.halo.dueShort(quote(n.title), day, whole(fmtDur(short))) : copy.halo.dueMoved(quote(n.title), day), state: short > 0 ? "explaining" : "quiet", kind: "system" };
+    });
+    if (e.deadline === undefined && e.estimate === undefined) return;
+    const missed = missedFor(get(), id).map((s) => s.id);
+    if (missed.some((x) => !get().missedSeen.includes(x))) set({ missedAsk: id, missedSeen: missed });
+  },
+  answerMissed: (id, asked, did) => {
+    let fits = true;
+    withUndo(get, () => settleMissed(getDb(), id, asked, did, appNow()), () => {
+      const now = appNow(), t = getTask(getDb(), id), moved = asked.length - did.length;
+      const short = t ? ownShort(t, get().sessions) : 0;
+      if (t && short > 0) { fits = false; return { text: copy.halo.dueShort(quote(t.title), whole(relDayLower(t.deadline - 1, now)), whole(fmtDur(short))), state: "explaining", kind: "system" }; }
+      if (!moved) return { text: copy.missed.marked(did.length), state: "happy", kind: "system", feel: "done" };
+      const next = get().sessions.filter((s) => s.taskId === id && isActive(s) && s.start > now).sort((a, b) => a.start - b.start)[0];
+      return { text: did.length ? copy.missed.both(did.length, moved) : copy.missed.moved(moved, next ? whenLower(next.start, now) : null), state: "quiet", kind: "system", feel: "planned" };
+    });
+    return fits;
   },
 
   travel: (ms) => {
@@ -945,14 +1049,14 @@ function focusOf(s: PlanState): { run: FocusRun; title: string } | null {
   return t ? { run, title: t.title } : null;
 }
 
-/** Schedule the reminders for the plan as it is now (Blueprint S5: after every change and every app start). */
+/** Schedule the reminders for the plan as it is now (after every change and every app start). */
 function syncNow(s: PlanState): void {
   const input = planInputOf(s);
-  const on = s.welcome === "done" && (s.prefs.remindSessions || s.prefs.remindCheckin || !!s.focusRun);
+  const on = s.welcome === "done" && (s.prefs.remindSessions || s.prefs.remindCheckin || !!s.focusRun || s.mine.some((r) => !r.done));
   if (!input || !on) { void syncReminders([]); return; }
   let snooze: { sessionId: string; at: number } | null = null;
   try { snooze = JSON.parse(getMeta(getDb(), "snooze") ?? "null"); } catch { /* old value */ }
-  const list = planReminders(input, s.now, { sessions: s.prefs.remindSessions, checkin: s.prefs.remindCheckin, checkinAt: s.prefs.checkinAt, checkedIn: s.prefs.checkedIn, snooze, focus: focusOf(s), scope: s.prefs.remindScope });
+  const list = planReminders(input, s.now, { sessions: s.prefs.remindSessions, checkin: s.prefs.remindCheckin, checkinAt: s.prefs.checkinAt, checkedIn: s.prefs.checkedIn, snooze, focus: focusOf(s), scope: s.prefs.remindScope, mine: s.mine });
   // with the demo clock moved, the phone still counts real time: shift each reminder by the same amount
   const shift = clockOffset();
   void syncReminders(shift ? list.map((r) => ({ ...r, at: r.at - shift })).filter((r) => r.at > Date.now()) : list);
@@ -1001,6 +1105,10 @@ function withUndo(get: () => PlanState, act: () => void, msg: (undo: Snapshot) =
   get().load();
   get().say({ ...msg(undo), undo });
 }
+
+/** The sessions "Did you do these?" is about. The one the focus timer is still on isn't over yet. */
+export const missedFor = (s: Pick<PlanState, "now" | "sessions" | "focusRun">, id: string): Session[] =>
+  missedOf(s.sessions, id, appNow()).filter((x) => x.id !== s.focusRun?.sessionId);
 
 /** The current plan in the engine's input shape (for the Today and Week models). */
 export function planInputOf(s: Pick<PlanState, "now" | "profile" | "tasks" | "sessions" | "commitments"> & { calBlocks?: Commitment[] }): PlanInput | null {

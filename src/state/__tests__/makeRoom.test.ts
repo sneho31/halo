@@ -21,8 +21,8 @@ function setup(pin = false) {
   migrate(db);
   const st = getSettings(db, now);
   saveSettings(db, { ...st, profile: { ...st.profile, wake: 9 * 60, chronotype: "evening" } }, now);
-  const add = (text: string) => { const t = taskFromParsed(parseTask(text, now), text, now)!; return { t, r: addTask(db, t, now) }; };
-  const first = add("Client proposal by Friday, about 5 hours");
+  const add = (text: string) => { const t = { ...taskFromParsed(parseTask(text, now), text, now)!, margin: 0 }; return { t, r: addTask(db, t, now) }; };
+  const first = add("Client proposal by Friday, about 7.5 hours");   // no margins, so nothing can be trimmed: only a move helps
   expect(first.r.unplaced).toBe(0);
   if (pin) savePlan(db, { sessions: listSessions(db).map((s) => ({ ...s, pinned: true })) }, now);
   const before = listSessions(db);

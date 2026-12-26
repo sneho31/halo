@@ -18,10 +18,11 @@ import { useVoice } from "../ai/useVoice";
 import * as copy from "../copy";
 import { getDb, initDb } from "../db/client";
 import { ownShort } from "../engine/planner";
-import { fmtDayDate, fmtDur, fmtRange, fmtSpan, WD } from "../engine/time";
+import { fmtDayDate, fmtDur, fmtRange, fmtSpan, fmtTime, WD } from "../engine/time";
 import { appNow } from "../state/clock";
+import { ringsAt, usualLead } from "../state/mine";
 import { usePlan } from "../state/store";
-import { restoreSnapshot, takeSnapshot, type Snapshot } from "../state/taskActions";
+import { mineSnapshot, restoreSnapshot, takeSnapshot, type Snapshot } from "../state/taskActions";
 import { feel } from "../ui/feel";
 import { ThemeProvider, useTheme } from "../ui/ThemeProvider";
 import { useWidgets } from "./useWidgets";
@@ -83,13 +84,14 @@ function Sheet({ voice }: { voice: boolean }) {
   const voiceIn = useVoice(() => { setPhase("type"); });
   // nobody is holding a button here, so wait a while for the first words instead of stopping at once
   const listen = () => { setPhase("listen"); void voiceIn.start({ waitMs: WAIT_MS }); };
-  useEffect(() => { if (voice) listen(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (voice) listen(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect
   // the recogniser stops by itself after a pause: plan what was said. Only a listening that was going on can end: opened
   // from the widget's microphone, the sheet is drawn once before it starts, and that is not "nothing heard"
   useEffect(() => {
     const ended = wasListening.current && !voiceIn.listening;
     wasListening.current = voiceIn.listening;
     if (!ended || phase !== "listen") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- it answers the recogniser, which stopped by itself
     if (voiceIn.text.trim()) submit(voiceIn.text); else { setHint(W.notHeard); setPhase("type"); }
   }, [voiceIn.listening]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -106,7 +108,14 @@ function Sheet({ voice }: { voice: boolean }) {
     if (s.welcome !== "done" || parseCommand(t, now, s.tasks)) { handoff(t); return; }
     const p = parseTask(t, now);
     const canPlan = p.kind === "commitment" ? !!(p.commitment?.days.length || p.commitment?.date) : p.deadline != null && p.deadlineState !== "check" && !p.past;
-    if (!canPlan) { handoff(t); return; }
+    if (!canPlan || (p.remind && !p.said.time)) { handoff(t); return; }
+    if (p.remind) {   // a reminder: only a name and a time
+      const at = p.deadline!, lead = usualLead(p.title, at, now), rings = ringsAt({ id: "", title: p.title, at, lead });
+      snap.current = mineSnapshot(getDb());
+      s.addMine({ title: p.title, at, lead }, true);
+      show({ heading: copy.mine.widgetSet, sub: p.title, rows: [{ day: fmtDayDate(rings), time: fmtTime(rings) }], summary: lead ? copy.mine.lead(lead, "") : "", note: null, taskId: null });
+      return;
+    }
     snap.current = takeSnapshot(getDb(), true);
     const r = s.plan(p, t);
     if (!r) { handoff(t); return; }
@@ -122,7 +131,7 @@ function Sheet({ voice }: { voice: boolean }) {
         sub: p.deadline != null ? `${r.title} · ${W.dueOn(fmtDayDate(p.deadline))}` : r.title,
         rows: ses.slice(0, 5).map((x) => ({ day: fmtDayDate(x.start), time: fmtRange(x.start, x.end) })),
         summary: ses.length ? W.sessions(fmtDur(min), ses.length) : "",
-        note: late > 0 ? W.partFit(fmtDur(late)) : r.unplaced > 0 ? W.marginShort(fmtDur(r.unplaced)) : null,
+        note: late > 0 ? W.partFit(fmtDur(late)) : added?.margin === 0 ? W.noMargin(fmtDur(added.estimate)) : null,
         taskId: r.taskId,
       };
     } else {
@@ -130,6 +139,10 @@ function Sheet({ voice }: { voice: boolean }) {
       const days = cm.date ? fmtDayDate(new Date(`${cm.date}T12:00`).getTime()) : cm.days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => WD[d]).join(", ");
       res = { heading: W.added, sub: r.title, rows: [{ day: days, time: fmtSpan(cm.start, cm.end) }], summary: "", note: null, taskId: null };
     }
+    show(res);
+  }
+
+  function show(res: Result) {
     Keyboard.dismiss();
     feel("planned");
     setResult(res);

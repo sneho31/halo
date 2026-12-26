@@ -1,12 +1,14 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { Check, ChevronDown, Pencil, RotateCcw, Trash2 } from "lucide-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import Animated, { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { useShallow } from "zustand/react/shallow";
 import * as copy from "../../copy";
 import { corrected, isActive } from "../../engine/planner";
-import { addDays, atMinutes, daysBetween, fmtDate, fmtDayDate, fmtDur, fmtRange, fmtTime, MIN, planDay, relDay, relSession, startOfDay, WD, weekday } from "../../engine/time";
+import { addDays, atMinutes, daysBetween, fmtDate, fmtDur, fmtRange, fmtTime, MIN, planDay, relDay, relSession, startOfDay, WD, weekday } from "../../engine/time";
 import type { Task } from "../../engine/types";
 import { usePlan } from "../../state/store";
 import { Badge } from "../../ui/Badge";
@@ -14,8 +16,11 @@ import { PageBar } from "../../ui/Header";
 import { Button } from "../../ui/Button";
 import { Pill, ToggleRow } from "../../ui/kit";
 import { feel } from "../../ui/feel";
+import { KeyboardScroll, useKeepAbove } from "../../ui/KeyboardScroll";
 import { openWindow } from "../../state/service";
 import { SessionCount } from "../../ui/SessionCount";
+import { PickBoxes } from "../../ui/pick/PickBoxes";
+import { LengthInput } from "../../ui/task/Fields";
 import { byDay, isDone, lenMin, sessionsOf } from "../../ui/task/model";
 import { Btn, Card, DayStrip, MarginCard, p, PlanCard } from "../../ui/task/parts";
 import { taskStatus } from "../../ui/TaskCard";
@@ -76,7 +81,10 @@ function FirstStep({ t }: { t: Task }) {
   );
 }
 
-const EFFORTS = [30, 60, 120, 180, 240, 360, 480];
+/** The lengths to tap; any other is typed. */
+const EFFORTS = [30, 60, 120, 180];
+/** The end of a day: a task due on Friday has all of Friday. */
+const DAY_END = 1439;
 
 /** Edit the task: its name, when it's due, how long it takes, urgent and the number of sessions. Shown under the plan card. */
 function EditTask({ t, total, now, onClose }: { t: Task; total: number; now: number; onClose: () => void }) {
@@ -84,30 +92,35 @@ function EditTask({ t, total, now, onClose }: { t: Task; total: number; now: num
   const { editTask } = usePlan.getState();
   const [name, setName] = useState(t.title);
   const saveName = () => { const v = name.trim(); if (v && v !== t.title) editTask(t.id, { title: v }); else setName(t.title); };
-  // the next 7 days, and the current due day too when it is further out; picking a day keeps the time of day
+  const keepAbove = useKeepAbove();
+  const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const today = startOfDay(now);
-  const dueMin = Math.round((t.deadline - startOfDay(t.deadline)) / MIN) || 1439;
-  const days = [...new Set([...Array.from({ length: 7 }, (_, i) => addDays(today, i)), ...(t.open ? [] : [startOfDay(t.deadline - 1)])])].filter((d) => d >= today).sort((x, y) => x - y);
-  const efforts = EFFORTS.includes(t.estimate) ? EFFORTS : [...EFFORTS, t.estimate].sort((x, y) => x - y);
+  const dueMin = Math.round((t.deadline - startOfDay(t.deadline)) / MIN) || DAY_END;
+  const day = startOfDay(t.deadline - 1);
+  /** Picking a day keeps the time of day, unless that is over already. */
+  const setDue = (d: number, min = dueMin) => {
+    const at = atMinutes(d, min);
+    if (at !== t.deadline || t.open) editTask(t.id, { deadline: at > now ? at : atMinutes(d, DAY_END), open: false });
+  };
   return (
     <Card>
       <Text style={[p.h3, { color: c.ink }]}>{copy.taskPage.editTitle}</Text>
       <Text style={[s.editLabel, { color: c.ink2 }]}>{copy.taskPage.name}</Text>
       <TextInput value={name} onChangeText={setName} onEndEditing={saveName} onSubmitEditing={saveName} returnKeyType="done" accessibilityLabel={copy.taskPage.name}
+        ref={nameInput} onFocus={() => { if (nameInput.current) keepAbove(nameInput.current); }}
         style={[s.nameInput, { color: c.ink, borderColor: c.lineStrong, backgroundColor: c.surface }]} />
-      <Text style={[s.editLabel, { color: c.ink2 }]}>{copy.add.dueDate}</Text>
+      <PickBoxes day={t.open ? null : day} min={t.open ? null : dueMin} now={now} dayLabel={copy.add.dueDate} timeLabel={copy.add.dueTime}
+        refuse={(m) => (atMinutes(day, m || DAY_END) <= now ? copy.taskPage.timePast : null)} onDay={setDue} onTime={(m) => setDue(day, m || DAY_END)} />
       <View style={s.pills}>
-        {days.map((d) => (
-          <Pill key={d} pressed={!t.open && startOfDay(t.deadline - 1) === d} onPress={() => { feel("light"); editTask(t.id, { deadline: atMinutes(d, dueMin), open: false }); }}>
-            {d === today ? copy.add.dueToday : d === addDays(today, 1) ? copy.add.dueTomorrow : fmtDayDate(d)}
-          </Pill>
-        ))}
-        <Pill pressed={!!t.open} onPress={() => { feel("light"); if (!t.open) editTask(t.id, { deadline: openWindow(now), open: true }); }}>{copy.taskPage.noDeadline}</Pill>
+        <Pill tight pressed={!t.open && day === today} onPress={() => { feel("light"); setDue(today); }}>{copy.add.dueToday}</Pill>
+        <Pill tight pressed={!t.open && day === addDays(today, 1)} onPress={() => { feel("light"); setDue(addDays(today, 1)); }}>{copy.add.dueTomorrow}</Pill>
+        <Pill tight pressed={!!t.open} onPress={() => { feel("light"); if (!t.open) editTask(t.id, { deadline: openWindow(now), open: true }); }}>{copy.taskPage.noDeadline}</Pill>
       </View>
       <Text style={[s.editLabel, { color: c.ink2 }]}>{copy.add.howLong}</Text>
+      <LengthInput value={t.estimate} onChange={(m) => editTask(t.id, { estimate: m, sessions: null })} />
       <View style={s.pills}>
-        {efforts.map((m) => (
-          <Pill key={m} pressed={t.estimate === m} onPress={() => { feel("light"); if (m !== t.estimate) editTask(t.id, { estimate: m, sessions: null }); }}>{m === 240 ? copy.add.halfDay : fmtDur(m)}</Pill>
+        {EFFORTS.map((m) => (
+          <Pill tight key={m} pressed={t.estimate === m} onPress={() => { feel("light"); if (m !== t.estimate) editTask(t.id, { estimate: m, sessions: null }); }}>{fmtDur(m)}</Pill>
         ))}
       </View>
       <SessionCount type={t.type} effort={total} asked={t.estimate} value={t.sessions} onChange={(n) => editTask(t.id, { sessions: n ?? null })} />
@@ -133,7 +146,9 @@ function TaskPage({ id, session }: { id: string; session?: string }) {
   const [editing, setEditing] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [shown, setShown] = useState<number[]>([]);
-  const scroller = useRef<ScrollViewInstance>(null);
+  const scroller = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const y = useSharedValue(0);
+  useAnimatedReaction(() => y.get() > 70, (now, was) => { if (now !== was) scheduleOnRN(setScrolled, now); });
   const dayY = useRef<Record<number, number>>({});
   const listY = useRef(0);
   const back = () => (router.canGoBack() ? router.back() : router.replace("/tasks"));
@@ -157,7 +172,7 @@ function TaskPage({ id, session }: { id: string; session?: string }) {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
       {bar}
-      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={s.wrap} scrollEventThrottle={32} onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 70)}>
+      <KeyboardScroll scroller={scroller} offset={y} contentContainerStyle={s.wrap}>
         <View style={s.head}>
           <View style={[s.kicker, { borderLeftColor: strip }]}><Text style={[s.kickerTxt, { color: c.ink2 }]}>{typeLabel[t.type]}</Text></View>
           <Title t={t} />
@@ -210,7 +225,7 @@ function TaskPage({ id, session }: { id: string; session?: string }) {
         {h(copy.taskPage.firstStepHead)}
         <FirstStep t={t} />
         <Text style={[s.said, { color: c.ink3 }]}>{copy.taskPage.youSaid(t.source)}</Text>
-      </ScrollView>
+      </KeyboardScroll>
       <View style={[s.foot, { paddingBottom: insets.bottom + 12, backgroundColor: c.surface, borderTopColor: c.line }]}>
         {t.done ? <Btn grow kind="outline" icon={RotateCcw} onPress={() => finishTask(id, false)}>{copy.taskPage.reopen}</Btn>
           : <Btn grow icon={Check} onPress={() => finishTask(id, true)}>{copy.taskPage.wholeDone}</Btn>}
@@ -233,9 +248,9 @@ const s = StyleSheet.create({
   nextLabel: { flexDirection: "row", alignItems: "center", gap: 8 }, nextDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 2.5 }, nextTime: { marginTop: 8, fontSize: 24, lineHeight: 30, fontFamily: X },
   step: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1 }, stepTxt: { flex: 1, fontSize: 15, fontFamily: B },
   stepRow: { flexDirection: "row", alignItems: "center", gap: 8 }, stepInput: { flex: 1, height: TOUCH, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1.5, fontSize: 16, fontFamily: "PlusJakartaSans_500Medium" },
-  editLabel: { marginTop: 6, fontSize: 13.5, fontFamily: B },
+  editLabel: { marginTop: 14, marginBottom: 6, fontSize: 13.5, fontFamily: B },
   nameInput: { height: TOUCH, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1.5, fontSize: 16, fontFamily: "PlusJakartaSans_500Medium" },
-  pills: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  pills: { flexDirection: "row", flexWrap: "wrap", columnGap: 6, rowGap: 8, marginTop: 8, marginBottom: 2 },   // "Today", "Tomorrow" and "No deadline" fit one line of a 360 dp phone
   said: { marginTop: 6, fontSize: 12, lineHeight: 17, fontFamily: "PlusJakartaSans_500Medium" }, gone: { padding: 20, fontSize: 15, fontFamily: "PlusJakartaSans_500Medium" },
   foot: { flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1 },
 });

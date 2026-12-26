@@ -54,7 +54,7 @@ export function PlanCard({ t, all, total, now, onDay, onEdit }: { t: Task; all: 
         <Text style={[p.hero, { color: c.ink2 }]}><Text style={[p.heroBig, { color: c.ink }]}>{fmtDur(done)}</Text> done</Text>
         <Text style={[p.strong, { color: c.ink2 }]}>{t.done ? "Finished" : `${fmtDur(Math.max(0, total - done))} to go`}</Text>
       </View>
-      <View accessible accessibilityLabel={`${fmtDur(done)} of ${fmtDur(total)} done`} style={[p.meter, { backgroundColor: c.surfaceSunk }]}>
+      <View accessible accessibilityLabel={`${fmtDur(done)} of ${fmtDur(total)} done`} style={[p.meter, { backgroundColor: c.flat ? c.line : c.surfaceSunk }]}>
         <View style={{ height: "100%", borderRadius: 99, width: `${(done / total) * 100}%`, backgroundColor: c.chartDone }} />
       </View>
       <View style={[p.rule, { borderTopColor: c.line }]}>

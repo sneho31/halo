@@ -2,26 +2,29 @@
 import { drizzle } from "drizzle-orm/sql-js";
 import initSqlJs, { type SqlJsStatic } from "sql.js";
 import { migrate } from "../../db/migrations";
-import { getTask, listSessions, listTasks, loadPlanInput } from "../../db/repo";
+import { getTask, listSessions, listTasks, loadPlanInput, savePlan } from "../../db/repo";
 import * as schema from "../../db/schema";
 import type { HaloDb } from "../../db/types";
-import { corrected, fitOptions, isActive, ownShort } from "../../engine/planner";
+import { corrected, fitOptions, isActive, ownShort, ownTime, planAll } from "../../engine/planner";
 import { problems } from "../../engine/testing/invariants";
 import { atMinutes, MIN } from "../../engine/time";
 import { taskStatus } from "../../ui/TaskCard";
 import { seedLines } from "../demo";
-import { applyFit } from "../service";
+import { parseTask } from "../../ai/ruleParser";
+import { addTask, applyFit, taskFromParsed } from "../service";
 import { editTask, restoreSnapshot, takeSnapshot } from "../taskActions";
 
 let SQL: SqlJsStatic;
 beforeAll(async () => { SQL = await initSqlJs(); });
 const now = atMinutes(new Date(2026, 11, 22).getTime(), 14 * 60);   // Tue 22 Dec 2026, 14:00
 
-/** Slides (3 h) first, then a 6 h report, both due Thursday: with its margin the report needs more than there is. */
+/** Slides (3 h) and a 6 h report, both due Thursday and planned with margins: the report's is longer than there is room for (as after a change to the day). */
 function week() {
   const db = drizzle(new SQL.Database(), { schema }) as unknown as HaloDb;
   migrate(db);
-  seedLines(db, now, ["Slides for the design review by Thursday, 3 hours", "Finish report by Thursday, 6 hours"]);
+  seedLines(db, now, ["Slides for the design review by Thursday, 3 hours"]);
+  const text = "Finish report by Thursday, 6 hours", t = taskFromParsed(parseTask(text, now), text, now)!, inp = loadPlanInput(db, now);
+  savePlan(db, { tasks: [t], sessions: planAll({ ...inp, tasks: [...inp.tasks, t] }, { keepExisting: true }).sessions }, now);
   const id = listTasks(db).find((t) => t.title === "Finish report")!.id;
   return { db, id, task: () => getTask(db, id)! };
 }
@@ -74,4 +77,37 @@ test("a new length gets the usual margin again; a new name or day keeps the one 
   expect(task().margin).toBe(60);
   editTask(db, id, { estimate: 240 }, now);
   expect(task().margin).toBeUndefined();
+});
+
+describe("a margin never blocks hours the user asked for", () => {
+  const fresh = (...lines: string[]) => { const db = drizzle(new SQL.Database(), { schema }) as unknown as HaloDb; migrate(db); seedLines(db, now, lines); return db; };
+  const add = (db: HaloDb, text: string) => { const t = taskFromParsed(parseTask(text, now), text, now)!; return { id: t.id, r: addTask(db, t, now) }; };
+
+  test("only the new task's margin is too long: it is planned without one, with no question, and nothing else changes", () => {
+    const db = fresh("Slides for the design review by Thursday, 3 hours"), before = listSessions(db);
+    const { id, r } = add(db, "Finish report by Thursday, 6 hours");
+    expect(r).toMatchObject({ unplaced: 0, moved: [], needed: 360 });
+    expect(r.trimmed).toBeUndefined();
+    expect([getTask(db, id)!.margin, planned(db, id)]).toEqual([0, 360]);
+    for (const s of before) expect(listSessions(db)).toContainEqual(s);
+    keepsRules(db);
+  });
+
+  test("a task with room keeps its margin", () => {
+    const db = fresh(), { id } = add(db, "Finish report by next Friday, 6 hours");
+    expect(getTask(db, id)!.margin).toBeUndefined();
+    expect(planned(db, id)).toBeGreaterThan(360);
+  });
+
+  test("its own hours don't fit: another task's margin gets shorter, only as much as needed, and nothing moves", () => {
+    const db = fresh("Finish report by Thursday, 6 hours"), report = listTasks(db)[0], before = listSessions(db), was = planned(db, report.id);
+    const { id, r } = add(db, "Slides for the design review by Thursday, 5 hours");
+    expect(r).toMatchObject({ unplaced: 0, moved: [], trimmed: [report.id] });
+    expect(planned(db, id)).toBe(300);
+    expect(planned(db, report.id)).toBeLessThan(was);
+    expect(planned(db, report.id)).toBeGreaterThanOrEqual(ownTime(report));
+    for (const s of listSessions(db).filter((x) => x.taskId === report.id)) expect(before.some((b) => b.id === s.id && b.start === s.start && b.end >= s.end)).toBe(true);
+    expect(r.undo!.filter((s) => s.taskId === report.id)).toEqual(before);
+    keepsRules(db);
+  });
 });

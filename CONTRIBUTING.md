@@ -17,7 +17,7 @@ The web preview is the quickest way to work on screens and planning. The on-phon
 | `npm run web` | The web preview |
 | `npm test` | All tests |
 | `npm run typecheck` | TypeScript |
-| `npm run lint` | ESLint (not part of CI yet; please don't add new problems) |
+| `npm run lint` | ESLint; any problem fails CI |
 | `npm run demo` | Replaces the plan on a phone connected by USB with a sample week. Needs a build with demo tools |
 
 **Over USB**: `adb reverse tcp:8081 tcp:8081`, then open the development build.
@@ -29,7 +29,7 @@ The web preview is the quickest way to work on screens and planning. The on-phon
 1. **Branch from `main`**, named after its purpose: `feature/recurring-tasks`, `fix/widget-mic`, `docs/privacy`, `chore/update-expo`.
 2. **Keep it to one thing.** A small pull request gets a better review.
 3. **Add or update tests** with any change in behaviour. [docs/testing.md](docs/testing.md) explains how.
-4. **Run `npm test` and `npm run typecheck`** before you push.
+4. **Run `npm test`, `npm run typecheck` and `npm run lint`** before you push.
 5. **Open a pull request** that says what changes for the user and how you checked it. Add screenshots for anything visible, in light and dark.
 6. **Merge when CI is green**, with a merge commit.
 
@@ -74,6 +74,6 @@ After a native change (a package with native code, a plugin, anything in `module
 
 1. Move the **Unreleased** notes in the changelog under the new version and date.
 2. Set the version in `app.json` and `package.json`.
-3. Run all tests and the typecheck, then build.
+3. Run all tests, the typecheck and lint, then build.
 4. Install the APK over the previous version and check on a real phone that it opens, the tasks are still there, and the main flows work ([the list](docs/testing.md#on-the-phone)).
 5. Tag the commit (`v1.2.0`) and publish a GitHub release with the notes and the APK.

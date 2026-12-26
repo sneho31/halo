@@ -5,7 +5,7 @@ import { FitCard } from "../../ui/FitCard";
 import { Sheet } from "../../ui/Sheet";
 import { useTheme } from "../../ui/ThemeProvider";
 
-/** "Make it fit" for a task that is already At risk (3.3, 3.9). */
+/** "Make it fit" for a task that is already At risk. */
 export default function FitSheet() {
   const { c } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();

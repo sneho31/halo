@@ -238,12 +238,13 @@ const COL = R + HW + 12;
 export const LABEL_ROOM = Math.floor((PAD + C - COL - 6) / LABEL.char);
 
 /**
- * A name on at most two lines, split at spaces; too long ends in "…". "Gym · Tu Th" puts the days on a line of their
+ * A name on at most two lines, split at spaces (one long word at a hyphen); too long ends in "…". "Gym · Tu Th" puts the days on a line of their
  * own under the name.
  */
 export function wrapLabel(text: string, room = LABEL_ROOM): string[] {
   const cut = (x: string) => (x.length > room ? x.slice(0, room - 1).trimEnd() + "…" : x);
   if (text.includes(" · ")) { const [name, rest] = text.split(" · "); return [...wrapLabel(name, room), cut(rest)]; }
+  if (text.length > room && !text.includes(" ")) return [text.slice(0, room - 1) + "-", cut(text.slice(room - 1))];
   const out = [""];
   for (const w of text.split(" ")) {
     const cur = out[out.length - 1];
@@ -275,19 +276,27 @@ export function layoutLabels(list: { id: string; s: number; e: number; text: str
     const mid = l.s + span(l.s, l.e) / 2, a = angleOf(mid);
     const [ex, ey] = pointAt(mid, R + HW + 2), [ax, ay] = pointAt(mid, R + HW + 8);
     const lines = wrapLabel(l.text);
-    return { id: l.id, lines, right: Math.cos(a) >= -1e-9, ex, ey, ax, ay, y: ay, h: lines.length * LABEL.line + 5 };
+    return { id: l.id, text: l.text, col: COL, lines, right: Math.cos(a) >= -1e-9, ex, ey, ax, ay, y: ay, h: lines.length * LABEL.line + 5 };
   });
   for (const side of [true, false]) {
     const col = all.filter((l) => l.right === side).sort((p, q) => p.y - q.y);
-    for (let i = 1; i < col.length; i++) { const gap = (col[i - 1].h + col[i].h) / 2; if (col[i].y - col[i - 1].y < gap) col[i].y = col[i - 1].y + gap; }
-    const over = col.length ? col[col.length - 1].y + col[col.length - 1].h / 2 - bottom : 0;
-    if (over > 0) for (const l of col) l.y -= over;
-    for (let i = col.length - 2; i >= 0; i--) { const gap = (col[i].h + col[i + 1].h) / 2; if (col[i + 1].y - col[i].y < gap) col[i].y = col[i + 1].y - gap; }
-    const under = col.length ? top - (col[0].y - col[0].h / 2) : 0;
-    if (under > 0) for (const l of col) l.y += under;
+    // down from the top edge, then back up from the bottom one: only names that are in each other's way move
+    col.forEach((l, i) => { l.y = Math.max(l.y, i ? col[i - 1].y + (col[i - 1].h + l.h) / 2 : top + l.h / 2); });
+    for (let i = col.length - 1; i >= 0; i--) col[i].y = Math.min(col[i].y, i < col.length - 1 ? col[i + 1].y - (col[i].h + col[i + 1].h) / 2 : bottom - col[i].h / 2);
+  }
+  // the ring curves away from the first and last name of a side, so a name that was cut or broken may reach in there
+  const whole = (lines: string[]) => !lines.some((x) => /[…-]$/.test(x));
+  for (const side of [true, false]) {
+    const col = all.filter((l) => l.right === side).sort((p, q) => p.y - q.y);
+    for (const l of new Set([col[0], col[col.length - 1]])) {
+      if (!l || whole(l.lines)) continue;
+      const near = Math.abs(l.y - C) - l.h / 2, reach = Math.sqrt(Math.max(0, COL * COL - Math.max(0, near) ** 2));
+      const lines = wrapLabel(l.text, Math.floor((PAD + C - reach - 6) / LABEL.char));
+      if (lines.length <= l.lines.length && whole(lines)) { l.lines = lines; l.col = reach; }
+    }
   }
   return all.map((l) => {
-    const x = l.right ? C + COL : C - COL, tip = x + (l.right ? -4 : 4);
+    const x = l.right ? C + l.col : C - l.col, tip = x + (l.right ? -4 : 4);
     return { id: l.id, lines: l.lines, right: l.right, x, y: l.y, leader: `M ${f1(l.ex)} ${f1(l.ey)} L ${f1(l.ax)} ${f1(l.ay)} L ${f1(tip)} ${f1(l.y)}` };
   });
 }

@@ -9,8 +9,8 @@ import { radius, space, TOUCH } from "../theme";
 import { typeLabel } from "./model";
 
 /**
- * The Now / Next card, bare on the deep teal header of Today: the one dominant element (UX principle L5).
- * What's next and one clear way to start (its focus rounds show in focus mode). Actions are wired in Week 3 (3.8).
+ * The Now / Next card, bare on the deep teal header of Today: the one dominant element.
+ * What's next and one clear way to start (its focus rounds show in focus mode). Actions are wired in Week 3.
  */
 export interface NowLive { time: string; caption: string; progress: number; paused?: boolean; /** the timer ran out: nothing to pause */ over?: boolean; onOpen: () => void; onPause: () => void; onDone: () => void }
 

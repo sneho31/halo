@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
 import { Keyboard, Platform, View, type ScrollViewProps } from "react-native";
 import Animated, { useAnimatedScrollHandler, useSharedValue, type SharedValue } from "react-native-reanimated";
 
@@ -14,13 +14,14 @@ const UNDER = 64;
  * A page or sheet with fields low on it. On Android neither gets shorter for the keyboard, so this leaves room for it at
  * the end and brings the field that asked for it (useKeepAbove) into view.
  */
-export function KeyboardScroll({ children, settle = 60, offset, fold = 0, folded, ...rest }: Omit<ScrollViewProps, "onScroll"> & {
+export function KeyboardScroll({ children, settle = 60, scroller, offset, fold = 0, folded, ...rest }: Omit<ScrollViewProps, "onScroll"> & {
   /** when to look where that field is, in ms: later on a page that moves by itself as the keyboard opens */ settle?: number;
+  /** to scroll it from the page */ scroller?: RefObject<ComponentRef<typeof Animated.ScrollView> | null>;
   /** follows how far it is scrolled, for a header that folds with it (TallPage) */ offset?: SharedValue<number>;
   /** how far it scrolls until that header is folded: it never stops halfway */ fold?: number;
   /** that header starts folded */ folded?: boolean;
 }) {
-  const list = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
+  const mine = useRef<ComponentRef<typeof Animated.ScrollView>>(null), list = scroller ?? mine;
   const own = useSharedValue(0);
   const at = offset ?? own;                     // how far it is scrolled
   const edge = useRef<number | null>(null);     // the keyboard's upper edge, while it is open
@@ -42,7 +43,7 @@ export function KeyboardScroll({ children, settle = 60, offset, fold = 0, folded
     return () => { opens.remove(); closes.remove(); };
   }, []);
   // the room has to be there before the page can scroll into it
-  useEffect(() => { if (!room) return; const t = setTimeout(show, settle); return () => clearTimeout(t); }, [room, settle]);
+  useEffect(() => { if (!room) return; const t = setTimeout(show, settle); return () => clearTimeout(t); }, [room, settle]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // let go halfway: the header opens or folds, whichever is nearer. A flick goes on through it.
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined);

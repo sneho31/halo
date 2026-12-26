@@ -5,7 +5,7 @@ import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleS
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useShallow } from "zustand/react/shallow";
 import * as copy from "../copy";
-import { bookings, clashesOf, daysOn, freeOn, laterNight, occupancy, overlapOn, partOn, upcoming, type Booking, type Target } from "../engine/dayClash";
+import { bookings, clashesOf, daysOn, freeOn, isWholeDay, laterNight, occupancy, overlapOn, partOn, upcoming, type Booking, type Target } from "../engine/dayClash";
 import { addDays, dayKey, fmtClock, fmtDayDate, startOfDay, WD, WD_LONG } from "../engine/time";
 import type { Profile } from "../engine/types";
 import { usePlan } from "../state/store";
@@ -77,9 +77,10 @@ function Form({ p }: { p: Profile }) {
   const dates = Array.from({ length: 14 }, (_, i) => addDays(startOfDay(now), i));
   const targets: Target[] = repeat === "weekly" ? days.map((d) => ({ d })) : [{ d: weekdayOf(date), key: date }];
   const me: Booking = { id: old?.id ?? "draft", title: title.trim() || copy.fixed.newName, days: repeat === "weekly" ? days : [weekdayOf(date)], date: repeat === "once" ? date : undefined, s: start, e: end, wraps: false };
-  const clashes = targets.length ? clashesOf(me, others) : [];
+  const whole = isWholeDay(time);   // a day off is never in the way of anything
+  const clashes = targets.length && !whole ? clashesOf(me, others) : [];
   /** what a day (or date) already has at this time, if anything */
-  const busyOn = (t: Target) => others.find((b) => overlapOn(b, me, t) > 0) ?? null;
+  const busyOn = (t: Target) => (whole ? null : others.find((b) => overlapOn(b, me, t) > 0) ?? null);
 
   const reset = () => { setLine(null); setWant(null); setLater(null); };
   const sleepLater = ({ night, t }: Later) => { usePlan.getState().updateProfile(night, ["sleep"]); reset(); setTime(t); };

@@ -1,5 +1,5 @@
 /*
-  When HALO speaks, and where. Pure rules, no UI (UX principles M4, M6, M7, M13).
+  When HALO speaks, and where. Pure rules, no UI.
   chat   = a friendly note            → bubble (Chatty)
   change = explains a plan change     → bubble (Chatty and Quiet)
   system = a plain note ("Deleted …") → the bar at the bottom, no face
@@ -7,7 +7,7 @@
 import * as copy from "../copy";
 import { freshStartDay } from "./review";
 import { corrected, isActive } from "../engine/planner";
-import { dayKey, planDay, minutesOfDay, sameDay, startOfDay, addDays, weekday, WD_LONG, fmtDur } from "../engine/time";
+import { dayKey, planDay, minutesOfDay, sameDay, startOfDay, addDays, weekday, WD_LONG, fmtDayDate, fmtDur } from "../engine/time";
 import type { Session, Task } from "../engine/types";
 import type { HaloState } from "../mascot/types";
 import type { Ask } from "./questions";
@@ -48,24 +48,24 @@ export const showFor = (m: HaloMsg, place: Place): number | null =>
 /** A fresh start's question: Monday morning or the 1st of the month, once that day, only when there is something planned. */
 export function newWeek(now: number, lastAsked: string | undefined, hasTasks: boolean): string | null {
   const monday = dayKey(planDay(now));
-  // Monday mornings, and the 1st of the month: natural fresh starts (W10, R12)
+  // Monday mornings, and the 1st of the month: natural fresh starts
   if (!hasTasks || !freshStartDay(now) || minutesOfDay(now) >= 12 * 60 || lastAsked === monday) return null;
   return monday;
 }
 
 export const quote = (title = "task") => `"${title.length > 34 ? `${title.slice(0, 32).trimEnd()}…` : title}"`;
 
-/** What HALO says after "Plan it". Facts come from the plan itself (M5). */
-export function addedMsg(t: Task, sessions: Session[], unplaced: number, moved: number, now: number, undo?: Snapshot): HaloMsg {
+/** What HALO says after "Plan it". Facts come from the plan itself. */
+export function addedMsg(t: Task, sessions: Session[], unplaced: number, moved: number, now: number, undo?: Snapshot, trimmed: string[] = []): HaloMsg {
   const mine = sessions.filter((s) => s.taskId === t.id && isActive(s));
-  const days = new Set(mine.map((s) => dayKey(planDay(s.start)))).size;
   const end = t.deadline - 1;
   const due = sameDay(end, now) ? copy.halo.tonight : sameDay(end, addDays(startOfDay(now), 1)) ? copy.halo.endOfTomorrow
-    : end < addDays(startOfDay(now), 7) ? WD_LONG[weekday(end)] : copy.halo.theDeadline;
-  const room = moved ? ` ${copy.halo.madeRoom(moved)}` : "";
+    : end < addDays(startOfDay(now), 7) ? WD_LONG[weekday(end)] : fmtDayDate(end);
+  const room = (trimmed.length ? ` ${copy.halo.trimmed(trimmed.length === 1 ? quote(trimmed[0]) : null, trimmed.length)}` : "") + (moved ? ` ${copy.halo.madeRoom(moved)}` : "");
   if (unplaced > 0 && !mine.length) return { text: copy.halo.noneFits(quote(t.title)) + room, state: "worried", kind: "change", feel: "warn", undo };
   if (unplaced > 0) return { text: copy.halo.partPlanned(quote(t.title), fmtDur(unplaced)) + room, state: "worried", kind: "change", feel: "warn", undo };
-  return { text: (t.open ? copy.halo.plannedOpen(mine.length, quote(t.title), days) : copy.halo.planned(mine.length, quote(t.title), days, due)) + room, state: moved ? "explaining" : "happy", kind: moved ? "change" : "chat", feel: "planned", undo };
+  const bare = t.margin === 0 ? ` ${copy.halo.noMargin(fmtDur(t.estimate))}` : "";
+  return { text: (t.open ? copy.halo.plannedOpen(mine.length, quote(t.title)) : copy.halo.planned(mine.length, quote(t.title), due)) + bare + room, state: moved || trimmed.length ? "explaining" : "happy", kind: moved || trimmed.length ? "change" : "chat", feel: "planned", undo };
 }
 
 /** What HALO says after a session is marked done. */

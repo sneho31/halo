@@ -10,6 +10,7 @@ import type { Commitment, Profile } from "./types";
   as a line of two days from its own 0:00, together with whatever still runs from the day before.
 
   Work does not count on rest days. A one-off fixed time counts on its own date; a weekly time on any of its weekdays.
+  A whole day off is not a booking: it says something about the day, so it never overlaps sleep or anything else in it.
 */
 
 const DAY = 1440, STEP = 15, N = DAY / STEP;
@@ -57,12 +58,15 @@ export const workDaysOf = (p: Pick<Profile, "workDays" | "restDays">) => p.workD
 /** The fixed times that can still be in the way: every weekly one, and one-offs from today on. */
 export const upcoming = (cms: Commitment[], now: number) => cms.filter((c) => !c.date || c.date >= dayKey(now));
 
-/** Everything booked, as one list: sleep, work, then fixed times. */
+/** Does it take the whole day (a day off, a sick day)? */
+export const isWholeDay = (c: Pick<Commitment, "start" | "end">) => c.start <= 0 && c.end >= DAY;
+
+/** Everything booked, as one list: sleep, work, then fixed times (without whole days off). */
 export function bookings(p: Pick<Profile, "sleep" | "wake" | "workDays" | "workStart" | "workEnd" | "restDays">, cms: Commitment[], names = { sleep: "Sleep", work: "Work" }): Booking[] {
   const out: Booking[] = [{ id: "sleep", title: names.sleep, days: [0, 1, 2, 3, 4, 5, 6], s: p.sleep % DAY, e: p.wake, wraps: true }];
   const wd = workDaysOf(p);
   if (wd.length && p.workEnd > p.workStart) out.push({ id: "work", title: names.work, days: wd, s: p.workStart, e: p.workEnd, wraps: false });
-  for (const c of cms) out.push({ id: c.id, title: c.title, days: c.date ? [weekdayOf(c.date)] : c.days, date: c.date, s: c.start, e: c.end, wraps: false });
+  for (const c of cms) if (!isWholeDay(c)) out.push({ id: c.id, title: c.title, days: c.date ? [weekdayOf(c.date)] : c.days, date: c.date, s: c.start, e: c.end, wraps: false });
   return out;
 }
 

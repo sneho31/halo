@@ -2,7 +2,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Keyboard, Platform, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+
+jest.mock("expo-router", () => ({ router: { back: () => {} } }));
+
 import { useNearMiddle, waitsAt } from "../reach";
+import { TallPage } from "../TallPage";
 import { inTwo, TallTitle } from "../TallTitle";
 import { ThemeProvider } from "../ThemeProvider";
 
@@ -81,4 +85,15 @@ describe("the keyboard", () => {
     expect(screen.getByText("waits, title")).toBeTruthy();
     Object.defineProperty(Platform, "OS", { value: os, configurable: true });
   });
+});
+
+test("a tab has its name big like every page, and nothing to go back to", async () => {
+  const show = (tab: boolean) => render(<SafeAreaProvider initialMetrics={metrics}><ThemeProvider><TallPage title="This week" sub="4 h planned" tab={tab}><Text>days</Text></TallPage></ThemeProvider></SafeAreaProvider>);
+  const page = await show(false);
+  expect(screen.getByRole("button", { name: "Back" })).toBeOnTheScreen();
+  await page.unmount();
+  await show(true);
+  expect(screen.getByRole("header", { name: "This week" })).toBeOnTheScreen();
+  expect(screen.getByText("4 h planned")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
 });

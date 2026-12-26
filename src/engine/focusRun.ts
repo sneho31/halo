@@ -1,5 +1,5 @@
 /*
-  A running focus timer (task 4.2). The state is a few timestamps, not a ticking counter, so the timer stays right
+  A running focus timer. The state is a few timestamps, not a ticking counter, so the timer stays right
   when the app is closed, the phone sleeps, or the demo clock jumps. Everything else is worked out from them.
 */
 import { rounds, type FocusCfg, type Seg } from "./focus";

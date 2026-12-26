@@ -22,6 +22,7 @@ let mod: SignInLib | null | undefined;
  */
 function lib(): SignInLib {
   if (mod === undefined) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded on first use, and only where the module exists
     try { mod = require("@react-native-google-signin/google-signin") as SignInLib; } catch { mod = null; }
   }
   if (!mod) throw new CalError("notSetUp", "Google sign-in is not part of this build");

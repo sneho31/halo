@@ -3,12 +3,13 @@
 ```bash
 npm test             # all tests (about 590)
 npm run typecheck    # TypeScript
+npm run lint         # ESLint
 npx jest src/engine  # one folder
 npx jest -t "make room"   # tests whose name matches
 PROPERTY_RUNS=2000 npx jest planner.property   # more random weeks for the engine's property tests (default 300)
 ```
 
-CI runs the typecheck and every test on each push and pull request (`.github/workflows/tests.yml`). A pull request is merged only when CI is green.
+CI runs the typecheck, ESLint and every test on each pull request and on `main` (`.github/workflows/tests.yml`). A pull request is merged only when CI is green.
 
 ## What is tested, and how
 

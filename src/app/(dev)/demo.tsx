@@ -1,32 +1,47 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { BellRing, BrainCircuit, ClipboardCheck, CalendarClock, CalendarPlus, Clock, Palette, RotateCcw, Sparkles, TriangleAlert, X } from "lucide-react-native";
+import { BellRing, BrainCircuit, ClipboardCheck, CalendarClock, CalendarPlus, Palette, RotateCcw, Sparkles, TriangleAlert, X } from "lucide-react-native";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useShallow } from "zustand/react/shallow";
-import { addDays, atMinutes, fmtClock, fmtDur, fmtLong, fmtTime, MIN, startOfDay } from "../engine/time";
-import { clockOffset } from "../state/clock";
-import { demoAddEvent } from "../calendar/demo";
-import { getDb } from "../db/client";
-import { getMeta, setMeta } from "../db/repo";
-import { isActive } from "../engine/planner";
-import { DEMO_TOOLS } from "../state/demo";
-import { testReminders } from "../state/notify";
-import { planReminders } from "../state/reminders";
-import { planInputOf, usePlan } from "../state/store";
-import { Pill, SectionTitle, SettingRow, SettingsCard } from "../ui/kit";
-import { Segmented } from "../ui/Segmented";
-import { useTheme } from "../ui/ThemeProvider";
-import { radius, space, TOUCH, type Mode } from "../ui/theme";
+import { addDays, atMinutes, fmtClock, fmtDur, fmtLong, fmtTime, MIN, startOfDay } from "../../engine/time";
+import { clockOffset } from "../../state/clock";
+import { demoAddEvent } from "../../calendar/demo";
+import { getDb } from "../../db/client";
+import { getMeta, setMeta } from "../../db/repo";
+import { isActive } from "../../engine/planner";
+import { DEMO_TOOLS } from "../../state/demo";
+import { testReminders } from "../../state/notify";
+import { planReminders } from "../../state/reminders";
+import { planInputOf, usePlan } from "../../state/store";
+import { Pill, SectionTitle, SettingRow, SettingsCard } from "../../ui/kit";
+import { Segmented } from "../../ui/Segmented";
+import { useTheme } from "../../ui/ThemeProvider";
+import { radius, space, TOUCH, type Mode } from "../../ui/theme";
 
 type IconT = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 
 /**
- * Demo tools (development and preview builds, see DEMO_TOOLS): simulate time and situations on a real phone, like the prototype's demo panel.
+ * Demo tools (development and preview builds, see DEMO_TOOLS): simulate time and situations on a real phone.
  * Everything here goes through the same code a user's actions do; only the clock is faked.
  */
 /** Production builds have no demo tools: a deep link here goes to Today. */
 export default function DemoRoute() {
   return DEMO_TOOLS ? <DemoTools /> : <Redirect href="/" />;
+}
+
+function Action({ icon: Icon, title, sub, onPress, danger }: { icon: IconT; title: string; sub: string; onPress: () => void; danger?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.action, { borderBottomColor: c.line, opacity: pressed ? 0.7 : 1 }]}>
+      <View style={[s.actionIcon, { backgroundColor: danger ? c.accentSoft : c.primarySoft }]}>
+        <Icon size={18} color={danger ? c.onAccentSoft : c.onPrimarySoft} strokeWidth={2} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[s.actionTitle, { color: c.ink }]}>{title}</Text>
+        <Text style={[s.actionSub, { color: c.ink2 }]}>{sub}</Text>
+      </View>
+    </Pressable>
+  );
 }
 
 function DemoTools() {
@@ -51,17 +66,6 @@ function DemoTools() {
 
   const go = (ms: number | null, label: string) => { travel(ms); setNote(label); };
 
-  const Action = ({ icon: Icon, title, sub, onPress, danger }: { icon: IconT; title: string; sub: string; onPress: () => void; danger?: boolean }) => (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.action, { borderBottomColor: c.line, opacity: pressed ? 0.7 : 1 }]}>
-      <View style={[s.actionIcon, { backgroundColor: danger ? c.accentSoft : c.primarySoft }]}>
-        <Icon size={18} color={danger ? c.onAccentSoft : c.onPrimarySoft} strokeWidth={2} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[s.actionTitle, { color: c.ink }]}>{title}</Text>
-        <Text style={[s.actionSub, { color: c.ink2 }]}>{sub}</Text>
-      </View>
-    </Pressable>
-  );
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={s.wrap}>
@@ -173,21 +177,6 @@ function DemoTools() {
             options={[{ id: "12h", label: "12-hour" }, { id: "24h", label: "24-hour" }]} />
         </SettingRow>
       </SettingsCard>
-
-      <SectionTitle>Coming with their features</SectionTitle>
-      <View style={s.later}>
-        {[
-                    [CalendarClock, "A big change that needs approval"],
-        ].map(([Icon, label]) => {
-          const I = Icon as IconT;
-          return (
-            <View key={label as string} style={s.laterRow}>
-              <I size={16} color={c.ink3} />
-              <Text style={[s.laterTxt, { color: c.ink3 }]}>{label as string}</Text>
-            </View>
-          );
-        })}
-      </View>
     </ScrollView>
   );
 }
@@ -210,7 +199,4 @@ const s = StyleSheet.create({
   actionIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   actionTitle: { fontSize: 15, fontFamily: "PlusJakartaSans_700Bold" },
   actionSub: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
-  later: { gap: 8, paddingHorizontal: 4 },
-  laterRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  laterTxt: { flexShrink: 1, fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_500Medium" },
 });

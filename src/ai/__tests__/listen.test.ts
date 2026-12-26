@@ -26,7 +26,6 @@ type VoiceModule = typeof import("../voice");
 /** voice.ts keeps what it learned (loaded, microphone allowed) between listenings: each test starts fresh */
 function fresh(): VoiceModule {
   let m: VoiceModule | undefined;
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- a fresh copy of the module per test
   jest.isolateModules(() => { m = require("../voice"); });
   return m!;
 }

@@ -45,8 +45,8 @@ test("every option offered really makes the task fit, and keeps every rule", () 
 
 /** Work on weekdays, Friday is the rest day and every other day until Saturday is full. Then one more task due Saturday. */
 const tue = atMinutes(new Date(2026, 11, 22).getTime(), 14 * 60);
-const dueSat = ["Report one by saturday, 4 hours", "Report two by saturday, 4 hours", "Report three by saturday, 3 hours"];
-const dueLater = ["Thesis one by next wednesday, 6 hours", "Thesis two by next wednesday, 6 hours", "Thesis three by next wednesday, 6 hours"];
+const dueSat = ["Report one by saturday, 6 hours", "Report two by saturday, 6 hours", "Report three by saturday, 4 hours"];
+const dueLater = ["Thesis one by next wednesday, 10 hours", "Thesis two by next wednesday, 10 hours", "Thesis three by next wednesday, 8 hours"];
 const add = (db: HaloDb, text: string) => { const t = taskFromParsed(parseTask(text, tue), text, tue)!; return { id: t.id, r: addTask(db, t, tue) }; };
 const ways = (db: HaloDb, id: string) => fitOptions(loadPlanInput(db, tue), listTasks(db).find((t) => t.id === id)!, short(db, id));
 const friday = (db: HaloDb) => listSessions(db).filter((s) => weekday(s.start) === 5 && isActive(s)).reduce((a, s) => a + (s.end - s.start) / MIN, 0);
@@ -62,7 +62,7 @@ function full(fill: string[], last: string) {
 test.each([
   ["an hour or two", dueSat, "Essay by saturday, 2 hours", 0],
   ["more than a day's work: longer days come with it", dueSat, "Essay by saturday, 5 hours", 0],
-  ["far too much: it says what is left", dueSat, "Essay by saturday, 8 hours", 405],
+  ["far too much: it says what is left", dueSat, "Essay by saturday, 14 hours", 600],
   ["an older task that is short doesn't take it first", [...dueSat, "Older by saturday, 5 hours"], "Essay by saturday, 1 hour", 0],
 ])("a full week always offers the rest day (%s)", (_name, fill, last, left) => {
   const { db, id } = full(fill, last);
@@ -90,7 +90,7 @@ test("a rest day used once already is offered again, on top of what is there, up
 });
 
 test("work due later can give way: nothing moves until it is chosen, and the rest day is offered next to it", () => {
-  const { db, id, r } = full(dueLater, "Essay by saturday, 2 hours");
+  const { db, id, r } = full(dueLater, "Essay by saturday, 4 hours");
   expect([r.moved, r.unplaced > 0]).toEqual([[], true]);
   const opts = ways(db, id), room = opts.find((o) => o.id === "room")!;
   expect(opts.map((o) => o.id)).toContain("rest");

@@ -1,12 +1,12 @@
 /*
   What the Today screen shows, worked out from the plan. Pure functions, no UI, so they are easy to test.
-  The timeline ("rail") follows the approved prototype: card height follows duration (never below a readable,
+  The timeline ("rail"): card height follows duration (never below a readable,
   tappable minimum), gaps are labelled breaks, long fixed blocks are one compact row, back-to-back sessions of one
   task are one card, and hour marks sit at their true position inside each stretch.
 */
-import { blocksOfDay, dayCapacity, isActive } from "../../engine/planner";
+import { awakeOf, blocksOfDay, isActive } from "../../engine/planner";
 import { dayOf, fmtDur, fmtTime, MIN, partOfDay, relSession, samePlanDay, startOfDay } from "../../engine/time";
-import type { PlanInput, Session, Task, TaskType } from "../../engine/types";
+import type { Mine, PlanInput, Session, Task, TaskType } from "../../engine/types";
 
 export type Part = "Morning" | "Afternoon" | "Evening";
 
@@ -17,7 +17,10 @@ export type Item =
   | { kind: "fixed"; key: string; start: number; end: number; title: string; id?: string }
   /** an event from the user's calendar that HALO keeps free (all-day ones sit above the timeline instead) */
   | { kind: "cal"; key: string; start: number; end: number; title: string; event: string }
-  | { kind: "reserve"; key: string; start: number; end: number; minutes: number };
+  /** a reminder the user set: a moment, not a stretch of time */
+  | { kind: "mine"; key: string; start: number; end: number; r: Mine }
+  /** what is left of the day, after everything on it and before bed */
+  | { kind: "free"; key: string; start: number; end: number; minutes: number };
 
 export interface Seg {
   kind: "item" | "gap";
@@ -64,7 +67,7 @@ export function statusLine(sessions: Session[], now: number): { count: number; m
 }
 
 /** Everything on one day as timeline items, in time order. */
-export function dayItems(input: PlanInput, at: number): Item[] {
+export function dayItems(input: PlanInput, at: number, mine: Mine[] = []): Item[] {
   const day = dayOf(at, input.profile);
   const { now } = input;
   const items: Item[] = [];
@@ -95,17 +98,18 @@ export function dayItems(input: PlanInput, at: number): Item[] {
       items.push({ kind: "session", key: s.id, start: s.start, end: s.end, session: s, task, done: doneOf(s), live: s.state === "started" || (isActive(s) && s.start <= now && s.end > now) });
     }
   }
-  // the free-time reserve, after the last session of the day (30% of free time stays open)
-  const active = ses.filter(isActive);
-  const last = active[active.length - 1];
-  const reserve = Math.round((dayCapacity(day, input).freeMin * input.profile.reservePct) / 15) * 15;
-  if (last && reserve >= 30) items.push({ kind: "reserve", key: "reserve", start: last.end + 1, end: last.end + 1, minutes: reserve });
+  for (const r of mine) if (dayOf(r.at, input.profile) === day) items.push({ kind: "mine", key: `m${r.id}`, start: r.at, end: r.at, r });
+  if (ses.some(isActive)) {
+    const ends = Math.max(...items.map((it) => it.end)), from = day === dayOf(now, input.profile) ? Math.max(ends, now) : ends;
+    const minutes = Math.floor((awakeOf(day, input.profile)[1] - from) / MIN);
+    if (minutes >= 30) items.push({ kind: "free", key: "free", start: from + 1, end: from + 1, minutes });
+  }
   return items.sort((a, b) => a.start - b.start);
 }
 
 /** The day split into Morning / Afternoon / Evening, each laid out as rail segments. */
-export function buildDay(input: PlanInput, day: number): DayPart[] {
-  const items = dayItems(input, day);
+export function buildDay(input: PlanInput, day: number, mine: Mine[] = []): DayPart[] {
+  const items = dayItems(input, day, mine);
   const today = dayOf(day, input.profile);
   // after midnight is still this day's evening, and what is left of a night shift is its morning
   const partOf = (ms: number): Part => (startOfDay(ms) > today ? "Evening" : ms < today ? "Morning" : partOfDay(ms));
@@ -121,7 +125,7 @@ export function buildDay(input: PlanInput, day: number): DayPart[] {
     .map((part) => layout(part, parts.get(part)!, part === nowPart ? input.now : null));
 }
 
-const isBlock = (it: Item) => it.kind === "fixed" || it.kind === "cal";
+const isBlock = (it: Item) => it.kind === "fixed" || it.kind === "cal" || it.kind === "mine";
 
 function layout(part: Part, list: Item[], now: number | null): DayPart {
   const segs: Seg[] = [];
@@ -134,7 +138,7 @@ function layout(part: Part, list: Item[], now: number | null): DayPart {
       const g = (ge - gs) / MIN;
       if (g >= 5) {
         const long = g > 180;
-        const between = reachKind !== "fixed" && reachKind !== "cal" && reachKind !== "reserve" && !isBlock(it) && it.kind !== "reserve";
+        const between = reachKind !== "fixed" && reachKind !== "cal" && reachKind !== "mine" && reachKind !== "free" && !isBlock(it) && it.kind !== "free";
         segs.push({ kind: "gap", key: `gap${gs}`, start: gs, end: ge, long, h: long ? 40 : Math.min(72, Math.max(26, g * PX_PER_MIN * 0.5)), label: g < 30 ? undefined : `${fmtDur(g)} ${between && g <= 30 ? "break" : "free"}`, hours: [] });   // a short break needs no label
       } else if (g > 0) segs.push({ kind: "gap", key: `gap${gs}`, start: gs, end: ge, h: 8, hours: [] });
     }

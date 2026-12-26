@@ -1,11 +1,11 @@
 /*
-  A first small step (task 4.10). Starting is the hardest part; a concrete first step makes it easier, and breaking a
+  A first small step. Starting is the hardest part; a concrete first step makes it easier, and breaking a
   task down makes estimates more honest (research/reports/HALO margins and progress check-in.md). Rules only: a
   suggestion the user can take, change or skip.
 */
 import type { TaskType } from "../engine/types";
 
-/** Tasks this long or longer get the gentle prompt in the Add sheet. */
+/** Tasks this long or longer are worth a first step: HALO shows how on one of them (state/questions.ts). */
 export const STEP_PROMPT_MIN = 60;
 
 export function suggestFirstStep(title: string, type: TaskType): string {

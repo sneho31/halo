@@ -1,7 +1,6 @@
 /*
   Calendar pieces shared by the connect sheet, "Can I plan here?", one event's sheet, You › Calendar and Today:
   the list of calendars, an event card, the two choices, the preview of the user's calendar, and the timeline parts.
-  They follow the approved prototype (prototype/src/app/Calendar.tsx).
 */
 import { router } from "expo-router";
 import { CalendarDays, Flag, Repeat } from "lucide-react-native";

@@ -35,7 +35,7 @@ describe("rule parser: tasks", () => {
   });
 });
 
-describe("rule parser: past dates (QA decision 5)", () => {
+describe("rule parser: past dates", () => {
   test("'by yesterday' is caught: deadline today, marked to check", () => {
     expect(p("Revise maths by yesterday, 2 hours")).toMatchObject({ title: "Revise maths", past: true, deadline: at(10, 30), deadlineState: "check" });
   });

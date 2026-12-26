@@ -248,7 +248,7 @@ function Question({ q }: { q: 1 | 2 | 3 }) {
   );
 }
 
-/** The reminder soft-ask (R1): a sample of what would arrive, before the phone's own permission question. */
+/** The reminder soft-ask: a sample of what would arrive, before the phone's own permission question. */
 function Reminders() {
   const { c, theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -273,7 +273,7 @@ function Reminders() {
   );
 }
 
-/** First launch (W1): hello → first task → its plan → three questions → reminders, with the plan updating as you answer. */
+/** First launch: hello → first task → its plan → three questions → reminders, with the plan updating as you answer. */
 export function Welcome() {
   const { c, mode } = useTheme();
   const { step, hasTasks } = usePlan(useShallow((x) => ({ step: x.welcome, hasTasks: x.tasks.length > 0 })));

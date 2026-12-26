@@ -9,6 +9,7 @@ import { mix } from "../color";
 import { Hatch } from "../Hatch";
 import { focusOf } from "../sessionStatus";
 import * as copy from "../../copy";
+import { ReminderCard } from "../ReminderCard";
 import { movedLabel, Sessions } from "../SessionList";
 import { Tidying } from "../Tidying";
 import { useTheme } from "../ThemeProvider";
@@ -18,7 +19,7 @@ import type { DayPart, Item, Seg } from "./model";
 
 /*
   The day as a rail: a vertical line through the day with a dot per item, times on the left, cards on the right.
-  Layout comes from model.ts; this file only draws it, matching the approved prototype. Every card opens its own page.
+  Layout comes from model.ts; this file only draws it. Every card opens its own page.
 */
 
 /** A task's page, with this session's reason and buttons already open. */
@@ -59,10 +60,11 @@ function NowLine({ time, short }: { time: string; short?: boolean }) {
 
 function Fixed({ it, compact }: { it: Extract<Item, { kind: "fixed" }>; compact?: boolean }) {
   const { c } = useTheme();
-  const when = `${fmtRange(it.start, it.end)}${compact && !isClock12() ? ` · ${fmtDur((it.end - it.start) / MIN)}` : ""}`;
+  const span = it.end - it.start >= 1440 * MIN ? copy.calendar.allDay : fmtRange(it.start, it.end);
+  const when = span === copy.calendar.allDay ? span : `${span}${compact && !isClock12() ? ` · ${fmtDur((it.end - it.start) / MIN)}` : ""}`;
   const between = useBetween(it.title, when);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${it.title}, ${fmtRange(it.start, it.end)}, ${copy.fixed.edit.toLowerCase()}`} onPress={() => openFixed(it.id)}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${it.title}, ${span}, ${copy.fixed.edit.toLowerCase()}`} onPress={() => openFixed(it.id)}
       style={({ pressed }) => [s.fixed, { backgroundColor: c.surfaceSunk }, pressed && { opacity: 0.75 }]}>
       <Hatch color={mix(c.surfaceSunk, c.typeFixed, c.flat ? 0.25 : 0.18)} period={16} stripe={8} />
       <View><Lock size={15} color={c.ink2} strokeWidth={2} /></View>
@@ -73,12 +75,12 @@ function Fixed({ it, compact }: { it: Extract<Item, { kind: "fixed" }>; compact?
   );
 }
 
-function Reserve({ it }: { it: Extract<Item, { kind: "reserve" }> }) {
+function FreeTime({ it }: { it: Extract<Item, { kind: "free" }> }) {
   const { c } = useTheme();
   return (
     <View style={[s.reserve, { borderColor: mix(c.mascot, c.line, 0.3) }]}>
       <Coffee size={15} color={c.mascot} strokeWidth={2} />
-      <Text style={[s.fixedTxt, { color: c.ink2 }]}>Free time · {fmtDur(it.minutes)} kept open</Text>
+      <Text style={[s.fixedTxt, { color: c.ink2 }]}>{copy.today.freeUntilBed(whole(fmtDur(it.minutes)))}</Text>
     </View>
   );
 }
@@ -132,9 +134,9 @@ function Dot({ it }: { it: Item }) {
   const { c } = useTheme();
   const { color } = useTypes();
   const calColor = useEventColor(it.kind === "cal" ? it.event : "");
-  const dot = it.kind === "session" || it.kind === "group" ? color(it.task.type) : it.kind === "reserve" ? c.mascot : it.kind === "cal" ? (calColor ?? c.lineStrong) : c.lineStrong;
-  const filled = (it.kind === "session" || it.kind === "group") && it.done;
-  const thin = it.kind === "fixed" || it.kind === "reserve" || it.kind === "cal";
+  const dot = it.kind === "session" || it.kind === "group" ? color(it.task.type) : it.kind === "free" ? c.mascot : it.kind === "mine" ? c.accentStrong : it.kind === "cal" ? (calColor ?? c.lineStrong) : c.lineStrong;
+  const filled = it.kind === "mine" ? !!it.r.done : (it.kind === "session" || it.kind === "group") && it.done;
+  const thin = it.kind === "fixed" || it.kind === "free" || it.kind === "cal";
   return (
     <View style={[s.dotOuter, { backgroundColor: c.bg, left: RAIL_X - 8 + shift() }]}>
       <View style={[s.dot, { borderColor: dot, borderWidth: thin ? 2 : 3, backgroundColor: filled ? dot : c.bg }]} />
@@ -164,7 +166,8 @@ function SegRow({ g, first, now, showNow }: { g: Seg; first: boolean; now: numbe
         {it?.kind === "group" && <GroupCard it={it} now={now} />}
         {it?.kind === "fixed" && <Fixed it={it} compact={g.long} />}
         {it?.kind === "cal" && <CalBlock id={it.event} title={it.title} start={it.start} end={it.end} compact={g.long} />}
-        {it?.kind === "reserve" && <Reserve it={it} />}
+        {it?.kind === "mine" && <ReminderCard r={it.r} now={now} day narrow />}
+        {it?.kind === "free" && <FreeTime it={it} />}
         {g.kind === "gap" && g.label && !showNow && <Text style={[s.gapLabel, { color: c.ink3 }]}>{g.label}</Text>}
       </View>
       {showNow && (
@@ -232,7 +235,7 @@ const s = StyleSheet.create({
   reserve: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1.5, borderStyle: "dashed" },
   group: { paddingRight: 14, paddingBottom: 12, paddingLeft: 18, borderRadius: radius.md, overflow: "hidden" },
   groupHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8, paddingTop: 12, paddingBottom: 8 },
-  groupMeta: { fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_600SemiBold", fontVariant: ["tabular-nums"] },
+  groupMeta: { flexShrink: 0, fontSize: 13.5, lineHeight: 19, fontFamily: "PlusJakartaSans_600SemiBold", fontVariant: ["tabular-nums"] },
   gapLabel: { paddingVertical: 4, paddingHorizontal: 2, fontSize: 11, fontFamily: "PlusJakartaSans_600SemiBold" },
   nowAbs: { position: "absolute", left: 0, right: 0, marginTop: -10, zIndex: 2 },
   nowEdge: { marginVertical: 4, zIndex: 2 },
