@@ -1,5 +1,5 @@
 /*
-  Remembered corrections (task 3.6, Blueprint S7, UX principle I9). When the user changes the length HALO guessed or
+  Remembered corrections. When the user changes the length HALO guessed or
   understood, it is remembered for tasks like it: the next "report" starts at the user's own number, marked "learned".
   Only used when the sentence itself gives no length. Pure, so it is easy to test.
 */

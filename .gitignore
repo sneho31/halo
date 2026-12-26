@@ -60,9 +60,8 @@ AGENTS.md
 .env.*
 *.keystore
 credentials.json
+client_secret*.json
 google-services.json
-supabase/.env*
-supabase/.temp/
 
 # local AI model files
 *.gguf

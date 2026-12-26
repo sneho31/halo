@@ -97,9 +97,9 @@ test("unanswered sessions wait and move forward next morning", () => {
   expect(left(db, t.id)).toBe(corrected(listTasks(db)[0]) - listTasks(db)[0].doneMin);
 });
 
-test("the card shows from 90 minutes before the check-in time, once a day", () => {
+test("the card shows from the check-in time, once a day", () => {
   const { db } = day();
-  const ask = 21 * 60 + 30;
+  const ask = 20 * 60;
   expect(checkInDue(loadPlanInput(db, at(0, 19)), at(0, 19), ask, null)).toBe(false);
   expect(checkInDue(loadPlanInput(db, at(0, 20)), at(0, 20), ask, null)).toBe(true);
   expect(checkInDue(loadPlanInput(db, at(0, 20)), at(0, 20), ask, "2026-11-30")).toBe(false);

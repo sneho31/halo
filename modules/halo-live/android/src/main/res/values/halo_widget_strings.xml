@@ -1,0 +1,14 @@
+<resources>
+  <string name="halo_now_name">Now</string>
+  <string name="halo_now_desc">The task you\'re on, and how long is left</string>
+  <string name="halo_up_next_name">Now and next</string>
+  <string name="halo_up_next_desc">The task you\'re on, and what comes after it</string>
+  <string name="halo_quick_add_name">Quick add</string>
+  <string name="halo_quick_add_desc">Add a task by typing or speaking</string>
+  <string name="halo_loading">HALO</string>
+  <string name="halo_w_focus">Start focus</string>
+  <string name="halo_w_done">Mark done</string>
+  <string name="halo_w_add">Add a task</string>
+  <string name="halo_w_type">Add by typing</string>
+  <string name="halo_w_voice">Add by voice</string>
+</resources>

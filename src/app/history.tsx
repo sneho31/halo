@@ -1,49 +1,57 @@
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-import { ArrowLeft, ArrowRight } from "lucide-react-native";
-import { useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ArrowRight } from "lucide-react-native";
+import { useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import * as copy from "../copy";
 import { getDb } from "../db/client";
-import { listChangeSets } from "../db/repo";
+import { getMeta, listChangeSets } from "../db/repo";
+import { DEMO_TOOLS } from "../state/demo";
+import { logItems, readLog } from "../state/haloLog";
+import { UNDO_FRESH_MS } from "../state/voice";
 import { addDays, fmtTime, planDay, relSession, WD_LONG, weekday } from "../engine/time";
 import { usePlan } from "../state/store";
+import { TallPage } from "../ui/TallPage";
 import { useTheme } from "../ui/ThemeProvider";
-import { radius, space, TOUCH } from "../ui/theme";
+import { radius, TOUCH } from "../ui/theme";
 
-/** Recent changes (3.2): every time HALO moved sessions by itself in the last 7 days, newest first, with why. */
+/**
+ * HALO's log (5.13, grown from Recent changes 3.2): everything HALO said in the last 7 days, newest first, with the
+ * sessions it moved and why. Opened by holding HALO on Today, or from You → HALO. The newest message keeps its Undo
+ * while it still applies (the same 10 minutes as tapping HALO).
+ */
+function loadItems(..._changed: unknown[]) {
+  const db = getDb();
+  return logItems(readLog(getMeta(db, "haloLog")), listChangeSets(db));
+}
+
 export default function History() {
-  const { c, mode } = useTheme();
-  const insets = useSafeAreaInsets();
+  const { c } = useTheme();
   const now = usePlan((s) => s.now);
   const sessions = usePlan((s) => s.sessions);   // re-read when the plan changes
-  const sets = useMemo(() => listChangeSets(getDb()).filter((x) => x.applied && x.moves.length).reverse(), [sessions]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const halo = usePlan((s) => s.halo);
+  const haloAt = usePlan((s) => s.haloAt);
+  const haloId = usePlan((s) => s.haloId);
+  // haloId and sessions are passed in so the compiler keeps them: a new message (Undo's too) or a new plan re-reads
+  const items = useMemo(() => loadItems(haloId, sessions), [haloId, sessions]);
+  // Undo stays on the newest message only while HALO itself still offers it
+  const [opened] = useState(() => Date.now());
+  const canUndo = !!halo?.undo && opened - haloAt < UNDO_FRESH_MS && items[0]?.text === halo.text;
   const dayName = (ms: number) => { const d = planDay(ms), t = planDay(now); return d === t ? copy.history.today : d === addDays(t, -1) ? copy.history.yesterday : WD_LONG[weekday(d)]; };
-  let lastDay = "";
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <StatusBar style={mode === "light" ? "dark" : "light"} />
-      <View style={[s.bar, { paddingTop: insets.top }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={s.icon}><ArrowLeft size={22} color={c.ink} /></Pressable>
-      </View>
-      <ScrollView contentContainerStyle={[s.wrap, { paddingBottom: insets.bottom + 32 }]}>
-        <Text accessibilityRole="header" style={[s.title, { color: c.ink }]}>{copy.history.title}</Text>
-        <Text style={[s.lead, { color: c.ink2 }]}>{copy.history.lead}</Text>
-        {!sets.length && <View style={[s.card, { backgroundColor: c.surface, borderColor: c.line }]}><Text style={[s.body, { color: c.ink2 }]}>{copy.history.none}</Text></View>}
-        {sets.map((cs) => {
-          const d = dayName(cs.createdAt);
-          const head = d !== lastDay ? d : null;
-          lastDay = d;
+    <TallPage title={copy.history.title} sub={copy.history.lead} gap={12}>
+        {!items.length && <View style={[s.card, { backgroundColor: c.surface, borderColor: c.line }]}><Text style={[s.body, { color: c.ink2 }]}>{copy.history.none}</Text></View>}
+        {items.map((it, i) => {
+          const d = dayName(it.at);
+          const head = i === 0 || dayName(items[i - 1].at) !== d ? d : null;
           return (
-            <View key={cs.id} style={{ gap: 8 }}>
+            <View key={`${it.at}-${i}`} style={{ gap: 8 }}>
               {head && <Text style={[s.day, { color: c.ink2 }]}>{head}</Text>}
               <View style={[s.card, { backgroundColor: c.surface, borderColor: c.line }, c.flat && { borderWidth: 1 }]}>
                 <View style={s.setHead}>
-                  <Text style={[s.trigger, { color: c.ink }]}>{cs.trigger}</Text>
-                  <Text style={[s.when, { color: c.ink3 }]}>{fmtTime(cs.createdAt)}</Text>
+                  <Text style={[s.trigger, { color: c.ink }]}>{it.text}</Text>
+                  <Text style={[s.when, { color: c.ink3 }]}>{fmtTime(it.at)}</Text>
                 </View>
-                {cs.moves.map((m) => (
+                {it.moves.map((m) => (
                   <View key={m.oldId} style={[s.item, { borderTopColor: c.line }]}>
                     <Text numberOfLines={1} style={[s.itemTitle, { color: c.ink }]}>{m.title}</Text>
                     <View style={s.moveRow}>
@@ -54,31 +62,37 @@ export default function History() {
                     <Text style={[s.why, { color: c.ink2 }]}>{m.why}</Text>
                   </View>
                 ))}
+                {i === 0 && canUndo && (
+                  <Pressable accessibilityRole="button" onPress={() => usePlan.getState().undo()} style={s.undo}>
+                    <Text style={[s.undoTxt, { color: c.primaryPress }]}>{copy.halo.undo}</Text>
+                  </Pressable>
+                )}
               </View>
             </View>
           );
         })}
-      </ScrollView>
-    </View>
+        {DEMO_TOOLS && (
+          <Pressable accessibilityRole="button" onPress={() => router.push("/demo")} style={s.undo}>
+            <Text style={[s.undoTxt, { color: c.ink3 }]}>{copy.history.demo}</Text>
+          </Pressable>
+        )}
+    </TallPage>
   );
 }
 
 const s = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, minHeight: 56 },
-  icon: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
-  wrap: { paddingHorizontal: space.screen, gap: 12 },
-  title: { fontSize: 28, lineHeight: 34, fontFamily: "PlusJakartaSans_800ExtraBold" },
-  lead: { fontSize: 14, lineHeight: 20, fontFamily: "PlusJakartaSans_500Medium", marginTop: -6 },
-  day: { marginTop: 8, fontSize: 13, fontFamily: "PlusJakartaSans_700Bold" },
+  day: { marginTop: 8, fontSize: 13.5, fontFamily: "PlusJakartaSans_700Bold" },
   card: { padding: 14, gap: 4, borderRadius: radius.lg + 4 },
   setHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8, paddingBottom: 6 },
   trigger: { flex: 1, fontSize: 15, fontFamily: "PlusJakartaSans_800ExtraBold" },
-  when: { fontSize: 13, fontFamily: "PlusJakartaSans_600SemiBold", fontVariant: ["tabular-nums"] },
+  when: { fontSize: 13.5, fontFamily: "PlusJakartaSans_600SemiBold", fontVariant: ["tabular-nums"] },
   item: { gap: 2, paddingTop: 8, paddingBottom: 4, borderTopWidth: 1 },
-  itemTitle: { fontSize: 14, fontFamily: "PlusJakartaSans_700Bold" },
+  itemTitle: { fontSize: 13.5, fontFamily: "PlusJakartaSans_700Bold" },
   moveRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
-  from: { fontSize: 12.5, fontFamily: "PlusJakartaSans_600SemiBold", textDecorationLine: "line-through", fontVariant: ["tabular-nums"] },
-  to: { fontSize: 12.5, fontFamily: "PlusJakartaSans_700Bold", fontVariant: ["tabular-nums"] },
+  from: { fontSize: 12, fontFamily: "PlusJakartaSans_600SemiBold", textDecorationLine: "line-through", fontVariant: ["tabular-nums"] },
+  to: { fontSize: 12, fontFamily: "PlusJakartaSans_700Bold", fontVariant: ["tabular-nums"] },
   why: { fontSize: 12, lineHeight: 16, fontFamily: "PlusJakartaSans_500Medium" },
-  body: { fontSize: 14.5, lineHeight: 21, fontFamily: "PlusJakartaSans_500Medium" },
+  undo: { minHeight: TOUCH, justifyContent: "center", alignSelf: "flex-start", marginBottom: -8 },   // the tap area may hang into the card's padding
+  undoTxt: { fontSize: 15, fontFamily: "PlusJakartaSans_700Bold" },
+  body: { fontSize: 15, lineHeight: 22, fontFamily: "PlusJakartaSans_500Medium" },
 });

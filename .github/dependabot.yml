@@ -1,0 +1,31 @@
+# Updates arrive as pull requests, once a month and grouped, so they can be tested together.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+    ignore:
+      # Expo decides which versions of these fit together: update them with `npx expo install --fix`
+      - dependency-name: "expo*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "jest-expo"
+      - dependency-name: "eslint-config-expo"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native*"
+      - dependency-name: "@react-native*"
+      - dependency-name: "@types/react"
+      - dependency-name: "typescript"
+      # native code: a new version needs a new build and a check on a phone
+      - dependency-name: "llama.rn"
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

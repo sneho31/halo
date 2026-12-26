@@ -38,7 +38,7 @@ flowchart TD
 
 | Folder | Responsibility |
 |---|---|
-| `src/app/` | Routes (Expo Router), one file per screen. `(tabs)/` holds Today, Week, Tasks and You |
+| `src/app/` | Routes (Expo Router), one file per screen. `(tabs)/` holds Today, Week, Tasks and You; `(dev)/` holds the demo tools and test screens, which daily and production builds skip |
 | `src/ui/` | Design system and shared components: theme, time dial, cards, bottom bar |
 | `src/onboarding/`, `src/launch/`, `src/mascot/` | The first run, the opening animations, and HALO |
 | `src/copy/` | Every piece of app text |

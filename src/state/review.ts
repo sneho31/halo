@@ -1,5 +1,5 @@
 /*
-  The weekly review (task 4.11, Blueprint W10, UX principle R8): running totals a bad day can't reset. Time focused,
+  The weekly review: running totals a bad day can't reset. Time focused,
   tasks finished, how estimates went, the busiest days, and what's coming. Never a count of missed tasks, never streaks.
   Pure, so it is easy to test.
 */
@@ -52,12 +52,12 @@ export function weekReview(tasks: Task[], sessions: Session[], weekStart: number
     next: {
       sessions: coming.length,
       minutes: coming.reduce((a, s) => a + (s.end - s.start) / MIN, 0),
-      due: tasks.filter((t) => !t.done && t.deadline > to && t.deadline <= addDays(to, 7)).sort((a, b) => a.deadline - b.deadline),
+      due: tasks.filter((t) => !t.done && !t.open && t.deadline > to && t.deadline <= addDays(to, 7)).sort((a, b) => a.deadline - b.deadline),
     },
   };
 }
 
-/** How the estimates went, in words about the tasks, never the person (R14). */
+/** How the estimates went, in words about the tasks, never the person. */
 export function accuracyWords(ratio: number): "about" | "longer" | "shorter" {
   return ratio > 1.15 ? "longer" : ratio < 0.85 ? "shorter" : "about";
 }

@@ -5,7 +5,7 @@ import { getSettings, listSessions, loadPlanInput, savePlan, saveSettings } from
 import { migrate } from "../../db/migrations";
 import * as schema from "../../db/schema";
 import type { HaloDb } from "../../db/types";
-import { corrected, isActive } from "../../engine/planner";
+import { corrected, isActive, ownShort, ownTime } from "../../engine/planner";
 import { problems } from "../../engine/testing/invariants";
 import { addDays, atMinutes, MIN, startOfDay } from "../../engine/time";
 import { addTask, carryForward, taskFromParsed } from "../service";
@@ -87,9 +87,10 @@ test("a full week: work due sooner takes the place of work due later, and nothin
   const slides = listTasks(db).find((t) => t.title.startsWith("Slides"))!;  // due Thursday
   carryForward(db, t2);
   expect(mins(db, bank.id)).toBe(corrected(bank) - bank.doneMin);
-  expect(mins(db, slides.id)).toBe(corrected(slides) - slides.doneMin);
+  // its own hours always; its margin only where that costs no other task anything
+  expect(mins(db, slides.id)).toBeGreaterThanOrEqual(ownTime(slides) - slides.doneMin);
   // only tasks due later than both may have lost time
-  const lost = listTasks(db).filter((t) => !t.done && mins(db, t.id) < corrected(t) - t.doneMin && t.deadline > t2);   // a deadline already gone can't be planned for
+  const lost = listTasks(db).filter((t) => !t.done && ownShort(t, listSessions(db)) > 0 && t.deadline > t2);   // a deadline already gone can't be planned for
   for (const t of lost) expect(t.deadline).toBeGreaterThan(slides.deadline);
   expect(listSessions(db).some((s) => s.taskId === bank.id && s.movedFrom != null)).toBe(true);
   // today's own unmarked sessions (this morning) wait for the evening check-in; the plan from now on keeps every rule

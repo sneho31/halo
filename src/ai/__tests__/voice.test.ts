@@ -1,4 +1,4 @@
-import { loudness, problemOf, pushLevel, tidy } from "../voice";
+import { loudness, problemOf, pushLevel, tidy, joinSpeech } from "../voice";
 
 test("spoken words become a sentence", () => {
   expect(tidy("  essay by friday   about three hours ")).toBe("Essay by friday about three hours");
@@ -27,4 +27,14 @@ test("the wave keeps a fixed length of recent moments, newest last", () => {
   expect(h).toHaveLength(40);
   expect(h[39]).toBe(50);
   expect(h[0]).toBe(11);
+});
+
+describe("joinSpeech (continuous listening)", () => {
+  it("joins the pieces of one sentence, dropping the piece's capital", () => {
+    expect(joinSpeech("", "Essay by Friday")).toBe("Essay by Friday");
+    expect(joinSpeech("Essay by Friday", "About three hours")).toBe("Essay by Friday about three hours");
+  });
+  it("keeps what was said when a piece is empty", () => {
+    expect(joinSpeech("Call the bank", "")).toBe("Call the bank");
+  });
 });

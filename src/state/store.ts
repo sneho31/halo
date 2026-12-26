@@ -4,48 +4,60 @@ import * as copy from "../copy";
   plus the current time. Screens read from here; actions write to the database through service.ts.
 */
 import { create } from "zustand";
-import type { Parsed } from "../ai/ruleParser";
+import { parseTask, type Parsed } from "../ai/ruleParser";
 import { getDb } from "../db/client";
 import { askQueued } from "../ai/useGemma";
-import { tidy } from "../ai/refine";
+import { nameOnly } from "../ai/refine";
 import { remember, type Learned } from "../ai/learned";
-import { deleteCommitment, pruneChangeSets, saveCommitment, getMeta, getOverrides, getTask, saveTask, getSettings, listCommitments, listSessions, listTasks, savePlan, saveSettings, setMeta, wipeAll, type Boldness, type Voice } from "../db/repo";
-import { busyIntervalsFor, isActive, unpinInside } from "../engine/planner";
+import { deleteCommitment, dropGuessedWork, pruneChangeSets, saveCommitment, getMeta, getMine, setMine, newId, getOverrides, getTask, saveTask, getSettings, listCommitments, listSessions, listTasks, savePlan, saveSettings, setMeta, setOverrides, wipeAll, wipePlan, calendarBlocks, clearCal, getCal, getCalChoices, getCalEvents, getCalLater, setCal, setCalChoices, setCalLater } from "../db/repo";
+import { busyIntervalsFor, corrected, isActive, ownShort, unpinInside } from "../engine/planner";
 import { appNow, clockOffset, setClockOffset, travelTo } from "./clock";
 import { seedDemo } from "./demo";
 import { startStep, type Step } from "../onboarding/steps";
 import { addedMsg, firstView, newWeek, quote, sessionDoneMsg, UNDO_FRESH_MS, type HaloMsg, type HaloView } from "./voice";
-import { editTask, removeTask, restoreSnapshot, setSessionDone, setSessionPinned, setTaskDone, takeSnapshot, type PlanEdit, type Snapshot } from "./taskActions";
+import { editTask, missedOf, removeTask, settleMissed, restoreSnapshot, setSessionDone, setSessionPinned, setTaskDone, takeSnapshot, mineSnapshot, type PlanEdit, type Snapshot } from "./taskActions";
 import { ignoredRun, shouldAskAboutReminders } from "./ignored";
-import { answered, askAfterAdd, askOnNewDay, remindAsk, weekAsk, type Ask, type AskId, type Option } from "./questions";
-import { dayKey, fmtDate, fmtDur, fmtTime, planDay, WD, WD_LONG, weekday, relSessionLower, setClock12, setNight } from "../engine/time";
+import { addToLog, readLog } from "./haloLog";
+import { answered, askAboutPlan, askFirstStep, askLaterNight, askOnNewDay, LATER, remindAsk, weekAsk, type Ask, type AskId, type Option } from "./questions";
+import { atMinutes, dayKey, fmtDate, fmtDur, fmtTime, planDay, WD, WD_LONG, weekday, relDayLower, relSessionLower, setClock12, setNight, whole } from "../engine/time";
 import { feel, setFeel } from "../ui/feel";
 import { isTheme, type Mode, type ThemeKey } from "../ui/theme";
-import type { Character } from "../mascot/types";
-import type { Commitment, FitOption, Move, PlanInput, Profile, Session, Task } from "../engine/types";
+import type { Commitment, FitOption, Mine, Move, PlanInput, Profile, Session, Task } from "../engine/types";
 import { notifyAllowed, syncReminders, type ReminderResponse } from "./notify";
 import { planReminders } from "./reminders";
+import { kept, ringsAt, whenLower } from "./mine";
 import { learnedFactor, learnFrom, readBook } from "./calibration";
 import { applyBlock, applyMove, PART_HOURS } from "./commands";
 import { DEFAULT_FOCUS, type FocusCfg } from "../engine/focus";
 import { elapsedMs, pauseRun, reshapeRun, totalMs, resumeRun, runState, skipRun, startRun, type FocusRun } from "../engine/focusRun";
-import { corrected } from "../engine/planner";
-import { bookings, clashesOf, totalOverlap, type Booking } from "../engine/dayClash";
-import { unstartSession, applyFit, approvePlan, keepSessions, mayMove, undoOneMove, addCommitment, addTask, carryForward, checkIn, endFocus, type FocusEnd, moveSession, moveSessionTo, startSession, makeRoomFor, changeAndReplan, commitmentFromParsed, newCommitmentId, taskFromParsed, type AddResult, type TaskEdit } from "./service";
+import { bookings, clashesOf, totalOverlap, upcoming, type Booking } from "../engine/dayClash";
+import { Platform } from "react-native";
+import { demoSource } from "../calendar/demo";
+import { googleSource } from "../calendar/google";
+import { keyOf, pendingEvents } from "../calendar/rules";
+import { codeOf, type CalendarSource, type CalErrorCode } from "../calendar/source";
+import { listCalendars, newlyBusy, oneChange, READ_EVERY_MS, readCalendar, sameSig, saveSig, savedSig, serial, sigOf, writeCalendar } from "../calendar/sync";
+import { NO_CALENDAR, type CalendarInfo, type CalEvent, type CalSettings, type Choices, type Later, type ShowMode } from "../calendar/types";
+import { replanForCalendar, unstartSession, applyFit, approvePlan, keepSessions, mayMove, undoOneMove, addCommitment, addTask, carryForward, rollOpenTasks, checkIn, endFocus, type FocusEnd, moveSession, moveSessionTo, startSession, changeAndReplan, commitmentFromParsed, newCommitmentId, taskFromParsed, type AddResult, type TaskEdit } from "./service";
 
 /** Small app preferences, kept in the database's app_meta table. */
-export interface Prefs { clock: "24h" | "12h"; /** how back-to-back sessions are drawn */ strip: "pulse" | "agenda"; mode: Mode | null; /** minutes of the day when the check-in card appears (from 90 min before) */ checkinAt: number; /** the day (key) the check-in was last done or skipped */ checkedIn: string | null; /** a reminder before each session */ remindSessions: boolean; /** minutes before */ remindLead: number; /** every session, or only the first of each day */ remindScope: "all" | "first"; /** a notification at check-in time */ remindCheckin: boolean; /** focus rounds and breaks */ focus: FocusCfg; /** demo tools: how fast the focus timer runs (1 = real time) */ focusSpeed: number; /** the on-phone AI reads new tasks (when its model is downloaded) */ gemma: boolean; /** small vibrations */ haptics: boolean; /** a chime when something is done */ sounds: boolean; /** HALO's body colour; null = automatic (white on dark, mint on light) */ mascot: string | null; /** the colour theme */ theme: ThemeKey; /** which mascot draws HALO: the cat or the hooded figure */ character: Character }
+export interface Prefs { clock: "24h" | "12h"; mode: Mode | null; /** minutes of the day when the check-in card appears */ checkinAt: number; /** the day (key) the check-in was last done or skipped */ checkedIn: string | null; /** a reminder before each session */ remindSessions: boolean; /** every session, or only the first of each day (HALO switches it when reminders go unused) */ remindScope: "all" | "first"; /** a notification at check-in time */ remindCheckin: boolean; /** focus rounds and breaks */ focus: FocusCfg; /** demo tools: how fast the focus timer runs (1 = real time) */ focusSpeed: number; /** the on-phone AI reads new tasks (when its model is downloaded) */ gemma: boolean; /** small vibrations */ haptics: boolean; /** a chime when something is done */ sounds: boolean; /** the colour theme */ theme: ThemeKey }
 
 interface PlanState {
   ready: boolean;
   now: number;
   profile: Profile | null;
-  voice: Voice;
-  boldness: Boldness;
   prefs: Prefs;
   tasks: Task[];
   sessions: Session[];
   commitments: Commitment[];
+  /** the reminders the user set (not tasks) */
+  mine: Mine[];
+  /** Set a reminder. `quiet`: whoever asked shows it itself (the add sheet over the home screen). */
+  addMine: (r: Pick<Mine, "title" | "at" | "lead">, quiet?: boolean) => void;
+  editMine: (id: string, patch: Partial<Pick<Mine, "title" | "at" | "lead">>) => void;
+  finishMine: (id: string, done: boolean) => void;
+  deleteMine: (id: string) => void;
   /** a change HALO made by itself (shown in the change card), or one waiting for the user's OK */
   change: ChangeCard | null;
   approveChange: () => void;
@@ -57,7 +69,7 @@ interface PlanState {
   focusRun: FocusRun | null;
   /** tasks whose title Gemma is still tidying (planned before it answered) */
   tidying: string[];
-  /** lengths the user corrected, remembered for tasks like them (3.6) */
+  /** lengths the user corrected, remembered for tasks like them */
   learned: Learned[];
   forgetLearned: () => void;
   /** Gemma reads the sentence again after "Plan it" and tidies the title only (never what was planned). */
@@ -70,13 +82,13 @@ interface PlanState {
   plan: (p: Parsed, text: string, edit?: TaskEdit) => (AddResult & { kind: "task" | "commitment"; title: string; taskId: string | null }) | null;
   /** Change the user's day (limits, rest days, focus time…) and re-plan around it. `confirmed` fields stop being "assumed". */
   updateProfile: (patch: Partial<Profile>, confirmed?: string[], fresh?: boolean) => void;
+  /** Today is a rest day, but the user can work: today gets the usual daily limit, once, and the work is planned again. */
+  workToday: () => void;
   /** The first run: which step it is on (saved, so closing the app continues there), and its first task. */
   welcome: Step;
   firstTask: string | null;
   setWelcome: (step: Step) => void;
   setFirstTask: (id: string) => void;
-  /** HALO's voice and how boldly it reschedules (saved; no re-plan needed). */
-  setHalo: (patch: { voice?: Voice; boldness?: Boldness }) => void;
   removeCommitment: (id: string) => void;
   setPref: <K extends keyof Prefs>(key: K, value: Prefs[K]) => void;
 
@@ -99,7 +111,7 @@ interface PlanState {
   /** Move one session: HALO picks the time, or the user did (pinned). */
   moveSession: (id: string) => void;
   moveSessionTo: (id: string, start: number) => void;
-  /** Focus mode (4.2): start a session's timer, pause or resume it, skip to the next part, and finish. */
+  /** Focus mode: start a session's timer, pause or resume it, skip to the next part, and finish. */
   startFocus: (id: string) => void;
   pauseFocus: () => void;
   skipFocus: () => void;
@@ -111,10 +123,10 @@ interface PlanState {
   extendFocus: (min: number) => void;
   /** Use one way to make a task fit; true when it started a session now (the caller opens focus mode). */
   chooseFit: (taskId: string, opt: FitOption) => boolean;
-  /** Plan commands (W13), after the preview: make a time busy, or move a session there. */
+  /** Plan commands, after the preview: make a time busy, or move a session there. */
   runBlock: (c: Commitment, useNextFree: boolean) => void;
   runMove: (sessionId: string, start: number, longer?: { day: number; cap: number }) => void;
-  /** "Plan my week fresh" (W10): everything not pinned or done is planned again from now, with Undo. */
+  /** "Plan my week fresh": everything not pinned or done is planned again from now, with Undo. */
   freshStart: () => void;
   /** Add or change a fixed time from the form; what it moves is shown (or asked first) in the change card. */
   /** false when it would sit on top of something (nothing is saved then) */
@@ -124,9 +136,9 @@ interface PlanState {
   /** auto = it went away by itself, so it waits as the dot */
   hideHalo: (auto: boolean) => void;
   newVisit: () => void;
+  /** Opening HALO, or coming back to it: a question the plan raises, or what a first step is (for the first two bigger tasks). */
+  askLater: () => void;
   setTodayScrolled: (on: boolean) => void;
-  /** Make the moves the Add sheet offered. */
-  makeRoom: (taskId: string) => AddResult | null;
   /** HALO says what "Plan it" did. Called once the Add sheet has closed. */
   tellAdded: (r: AddResult, taskId: string | null, title: string) => void;
   undo: () => void;
@@ -135,6 +147,12 @@ interface PlanState {
   finishSession: (id: string, done: boolean) => void;
   pinSession: (id: string, pinned: boolean) => void;
   editTask: (id: string, edit: PlanEdit) => void;
+  /** a task to ask about: it got a new due date or length, and has sessions from earlier today that nobody marked */
+  missedAsk: string | null;
+  /** the sessions asked about already: closing the question means no, not "ask me again" */
+  missedSeen: string[];
+  /** The answer: which of the sessions asked about were done; the others are planned again. True when it all fits. */
+  answerMissed: (id: string, asked: string[], did: string[]) => boolean;
 
   /* ---- demo tools (time travel and scenarios) ---- */
   /** Move the app clock to `ms`, or back to the real time with null. Saved, so a reload keeps it. */
@@ -145,7 +163,40 @@ interface PlanState {
   demoMeeting: () => AddResult | null;
   /** Delete everything and start as a new user. */
   demoReset: () => void;
+  /** One step to a ready demo phone: clear the plan (settings stay), back to the real time, add the busy week. */
+  demoFresh: () => void;
+
+  /* ---- calendar connection (User Setup > Calendar) ---- */
+  cal: CalSettings;
+  calEvents: CalEvent[];
+  calChoices: Choices;
+  calLater: Later;
+  /** busy calendar events as fixed blocks: planInputOf adds them to the user's own fixed times */
+  calBlocks: Commitment[];
+  calSyncing: boolean;
+  /** signed in but not connected yet: the account and calendars the connect sheet shows */
+  calDraft: CalDraft | null;
+  /** connecting: the first re-plan waits for the answers to "Can I plan here?", so the plan changes once */
+  calFresh: boolean;
+  /** Google's sign-in (or the demo calendar), then the list of calendars. Null when it worked. */
+  calStart: (demo: boolean) => Promise<CalErrorCode | null>;
+  /** The connect sheet closed before "Connect": forget the sign-in, so nothing is left half connected. */
+  calCancel: () => void;
+  /** Connect with the chosen calendars and what to show. `ask`: unclear events wait for the user's answer. */
+  calConnect: (use: Record<string, boolean>, show: ShowMode) => Promise<{ ask: number } | { error: CalErrorCode }>;
+  /** Answers to "Can I plan here?" (and the ones put off), all applied in one re-plan. */
+  calAnswer: (answers: Choices, later: string[]) => void;
+  /** Read the calendar again (at most every few minutes unless forced) and re-plan if it changed. */
+  calSync: (force?: boolean) => Promise<void>;
+  calUse: (id: string, on: boolean) => Promise<void>;
+  calShow: (mode: ShowMode) => void;
+  calDisconnect: (removeHalo: boolean) => Promise<void>;
+  /** Sign in again after access ran out; null when it worked. */
+  calReconnect: () => Promise<CalErrorCode | null>;
 }
+
+/** Signed in, choosing calendars: not saved until "Connect". */
+export interface CalDraft { account: string; calendars: CalendarInfo[]; canWrite: boolean; demo: boolean; haloCalId?: string }
 
 /**
  * Fixed times never overlap: a change to sleep, work or a fixed time may lower the week's overlap (fixing old data),
@@ -161,9 +212,7 @@ export const usePlan = create<PlanState>((set, get) => ({
   ready: false,
   now: appNow(),
   profile: null,
-  voice: "chatty",
-  boldness: "balanced",
-  prefs: { clock: "24h", strip: "pulse", checkinAt: 21 * 60 + 30, checkedIn: null, remindSessions: false, remindLead: 5, remindScope: "all", remindCheckin: false, focus: DEFAULT_FOCUS, focusSpeed: 1, gemma: true, mode: null, haptics: true, sounds: false, mascot: null, theme: "teal", character: "halo" },
+  prefs: { clock: "12h", checkinAt: 21 * 60 + 30, checkedIn: null, remindSessions: false, remindScope: "all", remindCheckin: false, focus: DEFAULT_FOCUS, focusSpeed: 1, gemma: true, mode: null, haptics: true, sounds: false, theme: "teal" },
   halo: null,
   haloView: "seen",
   haloId: 0,
@@ -175,10 +224,21 @@ export const usePlan = create<PlanState>((set, get) => ({
   tasks: [],
   sessions: [],
   commitments: [],
+  mine: [],
+  cal: NO_CALENDAR,
+  calEvents: [],
+  calChoices: {},
+  calLater: {},
+  calBlocks: [],
+  calSyncing: false,
+  calDraft: null,
+  calFresh: false,
   focusRun: null,
+  missedAsk: null,
+  missedSeen: [],
   tidying: [],
   learned: [],
-  forgetLearned: () => { setMeta(getDb(), "learned", "[]"); set({ learned: [] }); },
+  forgetLearned: () => { setMeta(getDb(), "learned", "[]"); setMeta(getDb(), "calibration", "{}"); set({ learned: [] }); },   // both ways HALO learns lengths
   change: null,
 
   approveChange: () => {
@@ -227,7 +287,7 @@ export const usePlan = create<PlanState>((set, get) => ({
     askQueued(text, true)
       .then((r) => {
         const t = get().tasks.find((x) => x.id === taskId);
-        const title = r.answer ? tidy(r.answer.title) : "";
+        const title = r.answer ? nameOnly(r.answer.title, parseTask(text, appNow())) : "";
         // only if the user hasn't renamed it meanwhile, and Gemma's title is really different
         if (!t || t.title !== before || title.length < 2 || title.toLowerCase() === t.title.toLowerCase()) return;
         const db = getDb();
@@ -244,21 +304,25 @@ export const usePlan = create<PlanState>((set, get) => ({
     const db = getDb();
     setClockOffset(Number(getMeta(db, "clockOffset") ?? 0) || 0);
     const now = appNow();
+    dropGuessedWork(db, now);
     const settings = getSettings(db, now);
     setNight(settings.profile);
     // a new day: yesterday's unmarked sessions move forward quietly before anything is shown
     carryForward(db, now);
+    rollOpenTasks(db, now);   // tasks with no deadline keep their two-week window
     pruneChangeSets(db, now);   // the change history keeps 7 days
-    const prefs: Prefs = { checkinAt: Number(getMeta(db, "checkinAt")) || 21 * 60 + 30, checkedIn: getMeta(db, "checkedIn") ?? null, remindSessions: getMeta(db, "remindSessions") === "true", remindLead: Number(getMeta(db, "remindLead")) || 5, remindScope: getMeta(db, "remindScope") === "first" ? "first" : "all", remindCheckin: getMeta(db, "remindCheckin") === "true", focus: readJson(getMeta(db, "focusCfg"), DEFAULT_FOCUS), focusSpeed: Number(getMeta(db, "focusSpeed")) || 1, gemma: getMeta(db, "gemma") !== "false", strip: getMeta(db, "strip") === "agenda" ? "agenda" : "pulse", clock: getMeta(db, "clock") === "12h" ? "12h" : "24h", mode: (getMeta(db, "mode") as Mode | undefined) || null, haptics: getMeta(db, "haptics") !== "false", sounds: getMeta(db, "sounds") === "true", mascot: getMeta(db, "mascot") || null, theme: isTheme(getMeta(db, "theme")) ? (getMeta(db, "theme") as ThemeKey) : "teal", character: getMeta(db, "character") === "hood" ? "hood" : "halo" };
+    const prefs: Prefs = { checkinAt: Number(getMeta(db, "checkinAt")) || 21 * 60 + 30, checkedIn: getMeta(db, "checkedIn") ?? null, remindSessions: getMeta(db, "remindSessions") === "true", remindScope: getMeta(db, "remindScope") === "first" ? "first" : "all", remindCheckin: getMeta(db, "remindCheckin") === "true", focus: { ...readJson(getMeta(db, "focusCfg"), DEFAULT_FOCUS), longEvery: DEFAULT_FOCUS.longEvery, longMin: DEFAULT_FOCUS.longMin }, focusSpeed: Number(getMeta(db, "focusSpeed")) || 1, gemma: getMeta(db, "gemma") !== "false", clock: getMeta(db, "clock") === "24h" ? "24h" : "12h", mode: (getMeta(db, "mode") as Mode | undefined) || null, haptics: getMeta(db, "haptics") !== "false", sounds: getMeta(db, "sounds") === "true", theme: isTheme(getMeta(db, "theme")) ? (getMeta(db, "theme") as ThemeKey) : "teal" };
     setFeel(prefs);
     setClock12(prefs.clock === "12h");
     const tasks = listTasks(db);
     set({
       welcome: startStep(getMeta(db, "welcome"), tasks.length > 0), firstTask: getMeta(db, "firstTask") ?? null,
-      ready: true, now, profile: settings.profile, voice: settings.voice, boldness: settings.boldness, prefs,
-      tasks, sessions: listSessions(db), commitments: listCommitments(db), focusRun: liveRun(db), learned: readJson<{ list: Learned[] }>(`{"list":${getMeta(db, "learned") || "[]"}}`, { list: [] }).list,
+      ready: true, now, profile: settings.profile, prefs,
+      tasks, sessions: listSessions(db), commitments: listCommitments(db), mine: kept(getMine(db), now), focusRun: liveRun(db),
+      cal: getCal(db), calEvents: getCalEvents(db), calChoices: getCalChoices(db), calLater: getCalLater(db), calBlocks: calendarBlocks(db), learned: readJson<{ list: Learned[] }>(`{"list":${getMeta(db, "learned") || "[]"}}`, { list: [] }).list,
     });
     syncNow(get());
+    writeSoon(get);
     // Monday morning, once: a question HALO asks by itself
     const week = get().welcome === "done" ? newWeek(now, getMeta(db, "weekAsked"), tasks.some((t) => !t.done)) : null;
     if (week) {
@@ -269,18 +333,20 @@ export const usePlan = create<PlanState>((set, get) => ({
     // a later day: confirm one guess in passing
     if (get().welcome === "done") {
       const hasOpen = tasks.some((t) => !t.done), today = dayKey(planDay(now)), last = getMeta(db, "lastDay");
-      const ask = week || settings.voice !== "chatty" ? null : askOnNewDay(settings.profile, now, last, hasOpen, askedSet());
+      const ask = week ? null : askOnNewDay(settings.profile, now, last, hasOpen, askedSet());
       if (last !== today) setMeta(db, "lastDay", today);
-      if (ask) { markAsked(ask.id); get().say({ text: ask.text, state: "explaining", kind: "chat", ask }); }
-      // the reminders aren't helping (4.12): count the ones that went by unused since last time
+      if (ask) { markAsked(ask.id); setMeta(db, "askedDay", today); get().say({ text: ask.text, state: "explaining", kind: "chat", ask }); }
+      // the reminders aren't helping: count the ones that went by unused since last time
       if (prefs.remindSessions) {
         const since = Number(getMeta(db, "remindSeen")) || now;
         const run = ignoredRun(get().sessions, since, now, Number(getMeta(db, "ignoredRun")) || 0);
         setMeta(db, "remindSeen", String(now)); setMeta(db, "ignoredRun", String(run));
         const lastAsked = Number(getMeta(db, "remindAsked")) || null;
-        if (!week && !ask && settings.voice !== "off" && shouldAskAboutReminders(run, lastAsked, now)) {
+        if (!week && !ask && shouldAskAboutReminders(run, lastAsked, now)) {
           setMeta(db, "remindAsked", String(now)); setMeta(db, "ignoredRun", "0");
-          const q = remindAsk();
+          // every session → only the first of each day, said with a way back; already fewer → ask about turning them off
+          const q = remindAsk(prefs.remindScope);
+          if (prefs.remindScope === "all") get().setPref("remindScope", "first");
           get().say({ text: q.text, state: "explaining", kind: "chat", ask: q });
         }
       }
@@ -292,8 +358,8 @@ export const usePlan = create<PlanState>((set, get) => ({
   plan: (p, text, edit) => {
     const db = getDb();
     const now = appNow();
-    // the user changed the length: remember it for tasks like this one (3.6)
-    if (p.kind === "task" && edit?.estimate != null && edit.estimate !== p.estimate) {
+    // the user picked the length: remember it for tasks like this one
+    if (p.kind === "task" && edit?.estimate != null) {
       const book = remember(get().learned, p.title, edit.estimate, now);
       setMeta(db, "learned", JSON.stringify(book));
       set({ learned: book });
@@ -305,47 +371,56 @@ export const usePlan = create<PlanState>((set, get) => ({
     if (!task && !commitment) return null;
     set({ halo: null });   // an older Undo would now undo this too
     const undo = takeSnapshot(db, !task);
-    const result = task ? addTask(db, task, now) : addCommitment(db, commitment!, now, allowFor(get()));
+    const result = task ? addTask(db, task, now) : addCommitment(db, commitment!, now, allowFor());
     get().load();
     if (!task) showChange(get, `${commitment!.title} was added`, result, undo);
-    return { ...result, kind: task ? "task" : "commitment", title: task?.title ?? commitment!.title, taskId: task?.id ?? null };
+    return { ...result, kind: task ? "task" : "commitment", title: task?.title ?? commitment!.title, taskId: task?.id ?? null, fixed: commitment?.id };
+  },
+
+  workToday: () => {
+    const { profile, now } = get();
+    if (!profile) return;
+    set({ halo: null });
+    const undo = takeSnapshot(getDb(), true);
+    const trigger = copy.dayChange.workToday;
+    const key = dayKey(planDay(now));
+    const r = changeAndReplan(getDb(), appNow(), trigger, (tx) => setOverrides(tx, { ...getOverrides(tx), [key]: profile.dailyLimit }), false, undefined, true);   // the tap is the OK: no second question
+    get().load();
+    if (r.moved.length) showChange(get, trigger, r, undo);
+    else get().say({ text: copy.today.workedToday, state: "happy", kind: "chat", undo });
   },
 
   updateProfile: (patch, confirmed = [], fresh = false) => {
-    const { profile, voice, boldness, commitments } = get();
+    const { profile } = get(), commitments = upcoming(get().commitments, get().now);
     if (!profile) return;
     if (!fresh && ["sleep", "wake", "workStart", "workEnd", "workDays", "restDays"].some((k) => k in patch)) {
-      const hit = wouldClash(bookings(profile, commitments), bookings({ ...profile, ...patch }, commitments), ["sleep", "work"]);
+      const moved = "sleep" in patch || "wake" in patch ? "sleep" : "work";
+      const hit = wouldClash(bookings(profile, commitments), bookings({ ...profile, ...patch }, commitments), [moved, "sleep", "work"]);
       if (hit) { get().say({ text: copy.halo.clashRefused(quote(hit)), state: "quiet", kind: "chat", feel: "removed" }); return; }
     }
     const next = { ...profile, ...patch, assumed: profile.assumed.filter((a) => !confirmed.includes(a)) };
     set({ halo: null });
     const undo = takeSnapshot(getDb(), true);
     const trigger = describeDayChange(profile, patch);
-    const r = changeAndReplan(getDb(), appNow(), trigger, (tx) => saveSettings(tx, { profile: next, voice, boldness }), fresh, fresh ? undefined : allowFor(get()));
+    const r = changeAndReplan(getDb(), appNow(), trigger, (tx) => saveSettings(tx, { profile: next, voice: "chatty" }), fresh, fresh ? undefined : allowFor());
     get().load();
     if (!fresh) showChange(get, trigger, r, undo);
   },
 
-  setHalo: (patch) => {
-    const { profile, voice, boldness } = get();
-    if (!profile) return;
-    saveSettings(getDb(), { profile, voice: patch.voice ?? voice, boldness: patch.boldness ?? boldness });
-    get().load();
-  },
+
 
   removeCommitment: (id) => {
     const title = get().commitments.find((c) => c.id === id)?.title ?? "Fixed time";
     set({ halo: null });
     const undo = takeSnapshot(getDb(), true);
-    const r = changeAndReplan(getDb(), appNow(), `${title} removed`, (tx) => deleteCommitment(tx, id), false, allowFor(get()));
+    const r = changeAndReplan(getDb(), appNow(), `${title} removed`, (tx) => deleteCommitment(tx, id), false, allowFor());
     get().load();
     showChange(get, `${title} was removed`, r, undo);
   },
 
   setPref: (key, value) => {
     const db = getDb();
-    const remind = key === "remindSessions" || key === "remindCheckin" || key === "checkinAt" || key === "remindLead" || key === "remindScope";
+    const remind = key === "remindSessions" || key === "remindCheckin" || key === "checkinAt" || key === "remindScope" || key === "clock";
     if (value == null) setMeta(db, key, ""); else setMeta(db, key, String(value));
     if (key === "clock") setClock12(value === "12h");
     const prefs = { ...get().prefs, [key]: value };
@@ -357,13 +432,9 @@ export const usePlan = create<PlanState>((set, get) => ({
   setWelcome: (step) => { setMeta(getDb(), "welcome", step); set({ welcome: step }); if (step === "done") syncNow(get()); },
   setFirstTask: (id) => { setMeta(getDb(), "firstTask", id); set({ firstTask: id }); },
 
-  makeRoom: (taskId) => {
-    const r = makeRoomFor(getDb(), taskId, appNow());
-    get().load();
-    return r;
-  },
   say: (m) => {
     if (m.feel) feel(m.feel);   // felt even when the message itself stays quiet
+    try { const db = getDb(); setMeta(db, "haloLog", JSON.stringify(addToLog(readLog(getMeta(db, "haloLog")), m, appNow()))); } catch { /* the log is extra: never stop HALO talking */ }
     set((x) => ({ halo: m, haloView: firstView(m, x.spoke), haloId: x.haloId + 1, haloAt: Date.now(), spoke: true }));
   },
   showHalo: () => set((x) => (x.halo ? { haloView: "shown", haloId: x.haloId + 1, halo: Date.now() - x.haloAt > UNDO_FRESH_MS ? { ...x.halo, undo: undefined } : x.halo } : {})),
@@ -387,6 +458,16 @@ export const usePlan = create<PlanState>((set, get) => ({
   fromReminder: (r) => {
     setMeta(getDb(), "ignoredRun", "0");   // a reminder that was used: the count starts again
     const db = getDb(), now = appNow();
+    if (r.kind === "mine" && r.mineId) {
+      if (r.action === "done") get().finishMine(r.mineId, true);
+      else if (r.action === "snooze") {
+        const at = now + 15 * 60_000;
+        setMine(db, getMine(db).map((x) => (x.id === r.mineId ? { ...x, snoozed: at } : x)));
+        get().load();
+        get().say({ text: copy.mine.snoozed(fmtTime(at)), state: "quiet", kind: "system", feel: "light" });
+      }
+      return;
+    }
     const s = r.sessionId ? get().sessions.find((x) => x.id === r.sessionId) : undefined;
     const t = s && get().tasks.find((x) => x.id === s.taskId);
     if (r.action === "start" && s) get().startFocus(s.id);
@@ -396,6 +477,40 @@ export const usePlan = create<PlanState>((set, get) => ({
       get().load();
       get().say({ text: copy.remind.snoozed(fmtTime(at)), state: "quiet", kind: "system", feel: "light" });
     } else if (r.action === "move" && s && t) get().moveSession(s.id);
+  },
+  addMine: (r, quiet = false) => {
+    const db = getDb(), made: Mine = { ...r, id: newId() };
+    const undo = mineSnapshot(db);
+    setMine(db, [...getMine(db), made]);
+    set({ halo: null });
+    get().load();
+    // the phone's own question comes the first time; without notifications HALO says so instead of promising
+    void (Platform.OS === "web" ? Promise.resolve(true) : notifyAllowed(true)).then((ok) => {
+      if (quiet) return;
+      get().say(ok ? { text: copy.mine.saved(quote(made.title), whenLower(ringsAt(made), appNow())), state: "happy", kind: "chat", undo, feel: "planned" }
+        : { text: copy.mine.silent(quote(made.title)), state: "explaining", kind: "system", undo });
+    });
+  },
+  editMine: (id, patch) => {
+    const db = getDb();
+    setMine(db, getMine(db).map((x) => (x.id === id ? { ...x, ...patch, ...(("at" in patch || "lead" in patch) && { snoozed: undefined }) } : x)));
+    get().load();
+  },
+  finishMine: (id, done) => {
+    const db = getDb(), r = getMine(db).find((x) => x.id === id);
+    if (!r) return;
+    const undo = mineSnapshot(db);
+    setMine(db, getMine(db).map((x) => (x.id === id ? { ...x, done, snoozed: undefined } : x)));
+    get().load();
+    get().say(done ? { text: copy.mine.doneMsg(quote(r.title)), state: "happy", kind: "chat", undo, feel: "taskDone" } : { text: copy.mine.openMsg(quote(r.title)), state: "explaining", kind: "system", undo });
+  },
+  deleteMine: (id) => {
+    const db = getDb(), r = getMine(db).find((x) => x.id === id);
+    if (!r) return;
+    const undo = mineSnapshot(db);
+    setMine(db, getMine(db).filter((x) => x.id !== id));
+    get().load();
+    get().say({ text: copy.mine.deleted(quote(r.title)), state: "quiet", kind: "system", undo, feel: "removed" });
   },
   moveSession: (id) => {
     const db = getDb(), now = appNow();
@@ -483,13 +598,13 @@ export const usePlan = create<PlanState>((set, get) => ({
     const t = get().tasks.find((x) => x.id === taskId);
     if (!t || opt.acceptRisk) return false;
     set({ halo: null });
-    const undo = takeSnapshot(db);
+    const undo = takeSnapshot(db, true);   // with the day: Undo takes back longer days and a late night too
     const started = applyFit(db, taskId, opt, now);
     get().load();
-    const title = quote(t.title);
+    const title = quote(t.title), left = opt.left ? fmtDur(opt.left) : null;
     if (started) { get().startFocus(started.id); return true; }
-    const text = opt.deadline ? copy.fit.doneDeadline(title, `${WD[weekday(opt.deadline - 1)]} ${fmtDate(opt.deadline - 1)}`) : opt.id === "rest" ? copy.fit.doneRest(title) : copy.fit.doneLonger(title);
-    get().say({ text, state: "happy", kind: "change", undo, feel: "planned" });
+    const text = opt.margin != null ? (opt.margin ? copy.fit.doneTrim(title, fmtDur(t.estimate), fmtDur(opt.margin)) : copy.fit.doneBare(title, fmtDur(t.estimate))) : opt.deadline ? copy.fit.doneDeadline(title, `${WD[weekday(opt.deadline - 1)]} ${fmtDate(opt.deadline - 1)}`) : opt.moves ? copy.fit.doneRoom(title, opt.moves.length, left) : opt.id === "rest" ? copy.fit.doneRest(title, left) : opt.late ? copy.fit.doneLate(title, fmtTime(atMinutes(new Date(`${opt.late.day}T12:00`).getTime(), opt.late.until))) : copy.fit.doneLonger(title);
+    get().say({ text, state: opt.left ? "explaining" : "happy", kind: "change", undo, feel: "planned" });
     return false;
   },
   runBlock: (c, useNextFree) => {
@@ -525,7 +640,7 @@ export const usePlan = create<PlanState>((set, get) => ({
     get().say({ text: copy.review.freshDone, state: "happy", kind: "change", undo, feel: "planned" });
   },
   saveFixed: (c, replaces) => {
-    const { profile, commitments } = get();
+    const { profile } = get(), commitments = upcoming(get().commitments, get().now);
     if (profile) {
       const hit = wouldClash(bookings(profile, commitments), bookings(profile, [...commitments.filter((x) => x.id !== replaces && x.id !== c.id), c]), [c.id]);
       if (hit) { get().say({ text: copy.halo.clashRefused(quote(hit)), state: "quiet", kind: "chat", feel: "removed" }); return false; }
@@ -533,7 +648,7 @@ export const usePlan = create<PlanState>((set, get) => ({
     const db = getDb(), now = appNow();
     set({ halo: null });
     const undo = takeSnapshot(db, true);
-    const r = changeAndReplan(db, now, `${c.title} ${replaces ? "changed" : "added"}`, (tx) => { if (replaces) deleteCommitment(tx, replaces); saveCommitment(tx, c, now); savePlan(tx, { sessions: unpinInside(listSessions(tx), busyIntervalsFor(c, now)) }, now); }, false, allowFor(get()));
+    const r = changeAndReplan(db, now, `${c.title} ${replaces ? "changed" : "added"}`, (tx) => { if (replaces) deleteCommitment(tx, replaces); saveCommitment(tx, c, now); savePlan(tx, { sessions: unpinInside(listSessions(tx), busyIntervalsFor(c, now)) }, now); }, false, allowFor());
     get().load();
     if (r.moved.length) showChange(get, `${c.title} was ${replaces ? "changed" : "added"}`, r, undo);
     else get().say({ text: copy.halo.fixedSaved(quote(c.title)), state: "happy", kind: "chat", feel: "planned" });
@@ -543,9 +658,9 @@ export const usePlan = create<PlanState>((set, get) => ({
   answer: (ask, o) => {
     if (o.remind) {
       if (o.remind.off) get().setPref("remindSessions", false);
-      if (o.remind.lead) get().setPref("remindLead", o.remind.lead);
       if (o.remind.scope) get().setPref("remindScope", o.remind.scope);
     }
+    if (o.step) get().editTask(o.step.taskId, { firstStep: o.step.text });
     if (o.patch || o.confirms) get().updateProfile(o.patch ?? {}, o.confirms ? [ask.id] : []);
     const text = answered(ask, o);
     if (text) get().say({ text, state: "happy", kind: "chat", feel: "light" });
@@ -553,26 +668,43 @@ export const usePlan = create<PlanState>((set, get) => ({
   },
   hideHalo: (auto) => set({ haloView: auto ? "unread" : "seen" }),
   newVisit: () => set({ spoke: false }),
+  askLater: () => {
+    const { welcome, halo, haloView, tasks, sessions, now } = get(), db = getDb(), today = dayKey(planDay(now));
+    if (welcome !== "done" || (halo?.ask && haloView !== "seen") || getMeta(db, "askedDay") === today) return;   // one question at a time, one a day
+    const speak = (ask: Ask) => { setMeta(db, "askedDay", today); set({ spoke: false }); get().say({ text: ask.text, state: "explaining", kind: "chat", ask }); };   // opening HALO is a new visit
+    const input = planInputOf(get());
+    for (const t of input ? tasks.filter((x) => !x.done && now - x.createdAt >= LATER) : []) {
+      const ask = askAboutPlan(input!, t.id, askedSet());
+      if (ask) { markAsked(ask.id); speak(ask); return; }
+    }
+    const shown = (getMeta(db, "stepLessons") ?? "").split(",").filter(Boolean);
+    const ask = askFirstStep(tasks, sessions, now, shown), id = ask?.options[0].step?.taskId;
+    if (!ask || !id) return;
+    setMeta(db, "stepLessons", [...shown, id].join(","));
+    speak(ask);
+  },
   setTodayScrolled: (on) => set({ todayScrolled: on }),
   tellAdded: (r, taskId, title) => {
-    const { welcome, tasks, sessions, say, voice } = get();
+    const { welcome, tasks, sessions, say } = get();
     if (welcome !== "done") return;   // the first run shows the plan itself
     const moved = new Set(r.moved.map((m) => m.oldId)).size;
     const t = tasks.find((x) => x.id === taskId);
-    // a question that matters now takes the place of the note (one message per visit); never when there is an Undo to offer
-    const input = planInputOf(get());
-    const ask = t && input && voice === "chatty" && !moved && !r.unplaced ? askAfterAdd(input, t.id, askedSet()) : null;
-    if (ask) { markAsked(ask.id); say({ text: ask.text, state: "explaining", kind: "chat", ask, feel: "planned" }); }
-    else if (t?.factor && !moved && !r.unplaced) say({ text: (t.factor >= 1 ? copy.focus.learnedMore : copy.focus.learnedLess)(fmtDur(corrected(t))), state: "explaining", kind: "chat", feel: "planned" });
-    else if (t) say(addedMsg(t, sessions, r.unplaced, moved, appNow(), r.undo && moved ? { tasks: [], sessions: r.undo } : undefined));
+    // only where the task went, and no questions: those wait for a later visit (askLater). What he learned is said once.
+    if (t?.factor && t.margin == null && !moved && !r.unplaced && !r.trimmed && !getMeta(getDb(), "learnedTold")) { setMeta(getDb(), "learnedTold", "true"); say({ text: (t.factor >= 1 ? copy.focus.learnedMore : copy.focus.learnedLess)(fmtDur(corrected(t))), state: "explaining", kind: "chat", feel: "planned" }); }
+    else if (t) say(addedMsg(t, sessions, r.unplaced, moved, appNow(), r.undo && (moved || r.trimmed) ? { tasks: [], sessions: r.undo } : undefined, r.trimmed?.map((x) => tasks.find((y) => y.id === x)?.title ?? "")));
     else if (moved || r.pending) return;   // the change card shows what moved, or asks first
-    else say({ text: copy.halo.fixedSaved(quote(title)), state: "happy", kind: "chat", feel: "planned" });
+    else {
+      const { profile, commitments, now } = get();
+      const later = r.fixed && profile ? askLaterNight(profile, bookings(profile, upcoming(commitments, now)), r.fixed) : null;
+      say(later ? { text: later.text, state: "explaining", kind: "chat", ask: later, feel: "planned" } : { text: copy.halo.fixedSaved(quote(title)), state: "happy", kind: "chat", feel: "planned" });
+    }
   },
 
   undo: () => {
     const u = get().halo?.undo;
     if (!u) return;
     restoreSnapshot(getDb(), u, appNow());
+    set({ missedSeen: [] });
     get().load();
     get().say({ text: copy.halo.undone, state: "quiet", kind: "system", feel: "light" });
   },
@@ -597,8 +729,35 @@ export const usePlan = create<PlanState>((set, get) => ({
   },
   pinSession: (id, pinned) => { set({ halo: null }); setSessionPinned(getDb(), id, pinned); get().load(); },
   editTask: (id, e) => {
-    if (e.priority === undefined && e.sessions === undefined) { editTask(getDb(), id, e, appNow()); get().load(); }
-    else withUndo(get, () => editTask(getDb(), id, e, appNow()), () => ({ text: copy.halo.planUpdated, state: "quiet", kind: "system" }));
+    const t = get().tasks.find((x) => x.id === id);
+    // the user corrected the length: remember it for tasks like this one, as the Add sheet does
+    if (t && e.estimate !== undefined && e.estimate !== t.estimate) {
+      const book = remember(get().learned, e.title ?? t.title, e.estimate, appNow());
+      setMeta(getDb(), "learned", JSON.stringify(book));
+      set({ learned: book });
+    }
+    if (e.urgent === undefined && e.sessions === undefined && e.deadline === undefined && e.estimate === undefined && e.margin === undefined) { editTask(getDb(), id, e, appNow()); get().load(); }
+    else withUndo(get, () => editTask(getDb(), id, e, appNow()), () => {
+      const n = e.deadline !== undefined && !e.open ? getTask(getDb(), id) : undefined;
+      if (!n) return { text: copy.halo.planUpdated, state: "quiet", kind: "system" };
+      const short = ownShort(n, get().sessions), day = whole(relDayLower(n.deadline - 1, appNow()));
+      return { text: short > 0 ? copy.halo.dueShort(quote(n.title), day, whole(fmtDur(short))) : copy.halo.dueMoved(quote(n.title), day), state: short > 0 ? "explaining" : "quiet", kind: "system" };
+    });
+    if (e.deadline === undefined && e.estimate === undefined) return;
+    const missed = missedFor(get(), id).map((s) => s.id);
+    if (missed.some((x) => !get().missedSeen.includes(x))) set({ missedAsk: id, missedSeen: missed });
+  },
+  answerMissed: (id, asked, did) => {
+    let fits = true;
+    withUndo(get, () => settleMissed(getDb(), id, asked, did, appNow()), () => {
+      const now = appNow(), t = getTask(getDb(), id), moved = asked.length - did.length;
+      const short = t ? ownShort(t, get().sessions) : 0;
+      if (t && short > 0) { fits = false; return { text: copy.halo.dueShort(quote(t.title), whole(relDayLower(t.deadline - 1, now)), whole(fmtDur(short))), state: "explaining", kind: "system" }; }
+      if (!moved) return { text: copy.missed.marked(did.length), state: "happy", kind: "system", feel: "done" };
+      const next = get().sessions.filter((s) => s.taskId === id && isActive(s) && s.start > now).sort((a, b) => a.start - b.start)[0];
+      return { text: did.length ? copy.missed.both(did.length, moved) : copy.missed.moved(moved, next ? whenLower(next.start, now) : null), state: "quiet", kind: "system", feel: "planned" };
+    });
+    return fits;
   },
 
   travel: (ms) => {
@@ -622,19 +781,236 @@ export const usePlan = create<PlanState>((set, get) => ({
     const start = d.getHours() * 60 + d.getMinutes();
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const undo = takeSnapshot(getDb(), true);
-    const result = addCommitment(getDb(), { id: newCommitmentId(), title: "Team meeting", days: [], date: day, start, end: Math.min(1440, start + 60) }, now, allowFor(get()));
+    const result = addCommitment(getDb(), { id: newCommitmentId(), title: "Team meeting", days: [], date: day, start, end: start + 60 }, now, allowFor());
     get().load();
     showChange(get, "A team meeting was added", result, undo);
     return result;
   },
 
   demoReset: () => {
-    set({ halo: null });
+    set({ halo: null, calDraft: null, calFresh: false });
+    const was = getCal(getDb());
+    if (was.connected && !was.demo) void googleSource.signOut();
     wipeAll(getDb());
     travelTo(null);
     get().load();
   },
+
+  demoFresh: () => {
+    set({ halo: null });
+    const db = getDb();
+    wipePlan(db);
+    travelTo(null);
+    setMeta(db, "clockOffset", String(clockOffset()));
+    setOverrides(db, {});
+    setMeta(db, "focusRun", "");
+    setMeta(db, "welcome", "done");
+    seedDemo(db, appNow());
+    get().load();
+  },
+
+  calStart: async (demo) => {
+    const src = sourceFor(demo);
+    try {
+      const r = await src.signIn();
+      const found = await listCalendars(src, NO_CALENDAR);
+      set({ calDraft: { account: r.account, canWrite: r.canWrite, demo: demo || Platform.OS === "web", calendars: found.calendars, ...(found.haloCalId ? { haloCalId: found.haloCalId } : {}) } });
+      return null;
+    } catch (e) {
+      return codeOf(e);
+    }
+  },
+
+  calCancel: () => {
+    const d = get().calDraft;
+    if (!d) return;
+    set({ calDraft: null });
+    if (!getCal(getDb()).connected) void sourceFor(d.demo).signOut().catch(() => {});
+  },
+
+  calConnect: async (use, show) => {
+    const d = get().calDraft;
+    if (!d) return { error: "other" };
+    const db = getDb();
+    setCal(db, {
+      ...NO_CALENDAR, connected: true, account: d.account, demo: d.demo, status: "ok",
+      calendars: d.calendars.map((c) => ({ ...c, use: use[c.id] ?? c.use })),
+      show: d.canWrite ? show : "off", ...(d.canWrite ? {} : { noWrite: true }), ...(d.haloCalId ? { haloCalId: d.haloCalId } : {}),
+    });
+    set({ calFresh: true, calSyncing: true });
+    const err = await serial(() => readCalendar(db, sourceFor(d.demo), appNow()));
+    set({ calSyncing: false });
+    if (err && err !== "gone") {
+      // the first read did not work: nothing is connected, so the user can simply try again
+      clearCal(db);
+      set({ calFresh: false });
+      get().load();
+      return { error: err };
+    }
+    set({ calDraft: null });
+    get().load();
+    // calendars the user left on that Google would not give: said once the connection is done
+    skippedNames = get().cal.calendars.filter((c) => c.unreadable && (use[c.id] ?? d.calendars.find((x) => x.id === c.id)?.use)).map((c) => c.name);
+    const ask = pendingEvents(get().calEvents, get().cal, get().calChoices, get().calLater, appNow()).length;
+    if (!ask) finishConnect(get);
+    return { ask };
+  },
+
+  calAnswer: (answers, later) => {
+    const db = getDb(), now = appNow();
+    const fresh = get().calFresh;
+    const keys = Object.keys(answers);
+    if (keys.length) setCalChoices(db, { ...getCalChoices(db), ...answers });
+    if (later.length) {
+      // asked again tomorrow
+      const at = startOfTomorrow(now);
+      setCalLater(db, { ...getCalLater(db), ...Object.fromEntries(later.map((k) => [k, at])) });
+    }
+    if (fresh) { finishConnect(get); return; }
+    get().load();
+    if (!keys.length) return;
+    const ev = keys.length === 1 ? get().calEvents.find((e) => keyOf(e) === keys[0]) : undefined;
+    const title = ev?.title || copy.calendar.untitled;
+    const trigger = ev ? (answers[keys[0]] === "busy" ? copy.calendar.trigger.keep(title) : copy.calendar.trigger.open(title)) : copy.calendar.trigger.answers;
+    const r = calReplan(get, trigger);
+    if (!r?.moved.length) get().say({ text: copy.calendar.answered, state: "happy", kind: "system", feel: "light" });
+  },
+
+  calSync: async (force = false) => {
+    const db = getDb();
+    const s = getCal(db);
+    if (!s.connected || get().calFresh || get().welcome !== "done") return;
+    // coming back to the app often reads the calendar at most every few minutes
+    if (!force && s.triedAt && Date.now() - s.triedAt < READ_EVERY_MS) { calReplan(get); return; }
+    set({ calSyncing: true });
+    const err = await serial(() => readCalendar(db, sourceFor(!!s.demo), appNow()));
+    set({ calSyncing: false });
+    get().load();
+    if (err === "gone") get().say({ text: copy.calendar.haloGone, state: "explaining", kind: "system" });
+    calReplan(get);
+  },
+
+  calUse: async (id, on) => {
+    const db = getDb();
+    const s = getCal(db);
+    const name = s.calendars.find((c) => c.id === id)?.name ?? copy.calendar.section;
+    setCal(db, { ...s, calendars: s.calendars.map((c) => (c.id === id ? { ...c, use: on } : c)) });
+    get().load();
+    // a calendar turned on is read at once; one turned off simply stops counting
+    if (on) {
+      set({ calSyncing: true });
+      await serial(() => readCalendar(db, sourceFor(!!s.demo), appNow()));
+      set({ calSyncing: false });
+      get().load();
+    }
+    calReplan(get, on ? copy.calendar.trigger.calOn(name) : copy.calendar.trigger.calOff(name));
+  },
+
+  calShow: (mode) => {
+    const db = getDb();
+    setCal(db, { ...getCal(db), show: mode });
+    get().load();
+    writeSoon(get, 0);
+  },
+
+  calDisconnect: async (removeHalo) => {
+    const db = getDb();
+    const s = getCal(db);
+    if (!s.connected) return;
+    if (writeTimer) clearTimeout(writeTimer);
+    set({ calSyncing: true });
+    const src = sourceFor(!!s.demo);
+    await serial(async () => {
+      if (removeHalo && s.haloCalId) await src.removeCalendar(s.haloCalId).catch(() => {});
+      await src.signOut().catch(() => {});
+    });
+    // the calendar stops counting first, so the plan is made again around the fixed times alone
+    setCal(db, { ...s, connected: false });
+    calReplan(get, copy.calendar.trigger.disconnected);
+    clearCal(db);
+    set({ calSyncing: false, calDraft: null, calFresh: false });
+    get().load();
+    get().say({ text: copy.calendar.disconnected, state: "quiet", kind: "system", feel: "light" });
+  },
+
+  calReconnect: async () => {
+    const db = getDb();
+    const s = getCal(db);
+    try {
+      const r = await sourceFor(!!s.demo).signIn();
+      setCal(db, { ...getCal(db), account: r.account, status: "ok", ...(r.canWrite ? { noWrite: false } : { noWrite: true, show: "off" as const }) });
+      get().load();
+      await get().calSync(true);
+      return null;
+    } catch (e) {
+      return codeOf(e);
+    }
+  },
 }));
+
+/* ---------------- calendar helpers ---------------- */
+
+/** Google on the phone; the demo calendar in the web preview and when the user picks it in the demo tools. */
+function sourceFor(demo: boolean): CalendarSource {
+  if (demo || Platform.OS === "web") {
+    const db = getDb();
+    return demoSource({ read: () => getMeta(db, "calDemo"), write: (v) => setMeta(db, "calDemo", v) }, appNow);
+  }
+  return googleSource;
+}
+
+const startOfTomorrow = (now: number) => { const d = new Date(now); d.setHours(24, 0, 0, 0); return d.getTime(); };
+
+/**
+ * If the busy calendar time differs from what the plan was last made around, make the plan again and show what
+ * moved (or ask first, by the Rescheduling setting). Named after the one event that changed, when only one did.
+ */
+function calReplan(get: () => PlanState, trigger?: string): AddResult | null {
+  const db = getDb();
+  if (get().welcome !== "done" || get().calFresh) return null;
+  const before = savedSig(db), after = sigOf(calendarBlocks(db));
+  if (sameSig(before, after)) return null;
+  const one = oneChange(before, after);
+  const why = trigger ?? (one ? copy.calendar.trigger[one.kind](one.title || copy.calendar.untitled) : copy.calendar.trigger.changed);
+  const undo = takeSnapshot(db);
+  const r = replanForCalendar(db, appNow(), why, newlyBusy(before, after), allowFor());
+  saveSig(db, after);
+  get().load();
+  showChange(get, why, r, undo);
+  return r;
+}
+
+/** After connecting (and the answers, if any): the plan is made around the calendar once, and HALO says so. */
+let skippedNames: string[] = [];
+function finishConnect(get: () => PlanState): void {
+  usePlan.setState({ calFresh: false });
+  const r = calReplan(get, copy.calendar.trigger.connected);
+  const n = new Set(get().calBlocks.map((b) => b.cal)).size;
+  const skipped = skippedNames.length ? ` ${copy.calendar.skipped(skippedNames)}` : "";
+  skippedNames = [];
+  if (!r?.moved.length) get().say({ text: (n ? copy.calendar.connected(n) : copy.calendar.connectedNone) + skipped, state: skipped ? "explaining" : "happy", kind: "system", feel: "planned" });
+  else if (skipped) get().say({ text: skipped.trim(), state: "explaining", kind: "system" });
+  writeSoon(get, 0);
+}
+
+let writeTimer: ReturnType<typeof setTimeout> | undefined;
+/**
+ * Bring HALO's calendar in step with the plan a moment after it changes (several quick changes make one write).
+ * Failures are quiet: the next change or sync tries again with the whole calendar.
+ */
+function writeSoon(get: () => PlanState, delay = 4000): void {
+  const s = get().cal;
+  if (!s.connected || (s.show === "off" && !s.haloCalId) || get().calFresh) return;
+  if (writeTimer) clearTimeout(writeTimer);
+  writeTimer = setTimeout(() => {
+    const db = getDb();
+    const before = getCal(db);
+    void serial(() => writeCalendar(db, sourceFor(!!before.demo), get().tasks, get().sessions, appNow(), copy.calendar.write)).then((err) => {
+      if (err === "gone") { get().load(); get().say({ text: copy.calendar.haloGone, state: "explaining", kind: "system" }); }
+      else if (err === "noAccess" && !before.noWrite) { get().load(); get().say({ text: copy.calendar.writeOff, state: "quiet", kind: "system" }); }
+    });
+  }, delay);
+}
 
 const readJson = <T,>(raw: string | undefined, fallback: T): T => { try { return raw ? { ...fallback, ...JSON.parse(raw) } : fallback; } catch { return fallback; } };
 
@@ -673,14 +1049,14 @@ function focusOf(s: PlanState): { run: FocusRun; title: string } | null {
   return t ? { run, title: t.title } : null;
 }
 
-/** Schedule the reminders for the plan as it is now (Blueprint S5: after every change and every app start). */
+/** Schedule the reminders for the plan as it is now (after every change and every app start). */
 function syncNow(s: PlanState): void {
   const input = planInputOf(s);
-  const on = s.welcome === "done" && (s.prefs.remindSessions || s.prefs.remindCheckin || !!s.focusRun);
+  const on = s.welcome === "done" && (s.prefs.remindSessions || s.prefs.remindCheckin || !!s.focusRun || s.mine.some((r) => !r.done));
   if (!input || !on) { void syncReminders([]); return; }
   let snooze: { sessionId: string; at: number } | null = null;
   try { snooze = JSON.parse(getMeta(getDb(), "snooze") ?? "null"); } catch { /* old value */ }
-  const list = planReminders(input, s.now, { sessions: s.prefs.remindSessions, checkin: s.prefs.remindCheckin, checkinAt: s.prefs.checkinAt, checkedIn: s.prefs.checkedIn, snooze, focus: focusOf(s), lead: s.prefs.remindLead, scope: s.prefs.remindScope });
+  const list = planReminders(input, s.now, { sessions: s.prefs.remindSessions, checkin: s.prefs.remindCheckin, checkinAt: s.prefs.checkinAt, checkedIn: s.prefs.checkedIn, snooze, focus: focusOf(s), scope: s.prefs.remindScope, mine: s.mine });
   // with the demo clock moved, the phone still counts real time: shift each reminder by the same amount
   const shift = clockOffset();
   void syncReminders(shift ? list.map((r) => ({ ...r, at: r.at - shift })).filter((r) => r.at > Date.now()) : list);
@@ -689,7 +1065,7 @@ function syncNow(s: PlanState): void {
 export interface ChangeCard { trigger: string; moves: Move[]; /** set while it waits for the user's OK */ pending: Session[] | null; undo: Snapshot }
 
 /** What the Rescheduling setting lets HALO move without asking (Ask me: nothing; Balanced: up to 3, today or tomorrow). */
-const allowFor = (s: PlanState) => (moved: Move[]) => mayMove(s.boldness, moved, appNow());
+const allowFor = () => (moved: Move[]) => mayMove(moved, appNow());
 
 /** Show what a change moved, or ask about it first. */
 function showChange(get: () => PlanState, trigger: string, r: AddResult, undo: Snapshot): void {
@@ -730,7 +1106,11 @@ function withUndo(get: () => PlanState, act: () => void, msg: (undo: Snapshot) =
   get().say({ ...msg(undo), undo });
 }
 
+/** The sessions "Did you do these?" is about. The one the focus timer is still on isn't over yet. */
+export const missedFor = (s: Pick<PlanState, "now" | "sessions" | "focusRun">, id: string): Session[] =>
+  missedOf(s.sessions, id, appNow()).filter((x) => x.id !== s.focusRun?.sessionId);
+
 /** The current plan in the engine's input shape (for the Today and Week models). */
-export function planInputOf(s: Pick<PlanState, "now" | "profile" | "tasks" | "sessions" | "commitments">): PlanInput | null {
-  return s.profile ? { now: s.now, profile: s.profile, tasks: s.tasks, sessions: s.sessions, commitments: s.commitments, overrides: getOverrides(getDb()) } : null;
+export function planInputOf(s: Pick<PlanState, "now" | "profile" | "tasks" | "sessions" | "commitments"> & { calBlocks?: Commitment[] }): PlanInput | null {
+  return s.profile ? { now: s.now, profile: s.profile, tasks: s.tasks, sessions: s.sessions, commitments: [...s.commitments, ...(s.calBlocks ?? [])], overrides: getOverrides(getDb()) } : null;
 }

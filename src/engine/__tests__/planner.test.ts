@@ -12,14 +12,14 @@ const base: Profile = {
 let n = 0;
 const T = (o: Partial<Task> = {}): Task => ({
   id: `t${++n}`, title: `Task ${n}`, source: "", deadline: D(4), estimate: 120, effortSource: "words",
-  type: "focus", priority: "normal", createdAt: now, doneMin: 0, ...o,
+  type: "focus", createdAt: now, doneMin: 0, ...o,
 });
 const inp = (tasks: Task[], profile: Profile = base, commitments: Commitment[] = [], sessions: Session[] = []): PlanInput =>
   ({ now, profile, commitments, tasks, sessions, overrides: {} });
 
 const many = Array.from({ length: 20 }, (_, i) => T({
   deadline: D(2 + (i % 12)), estimate: 60 + (i % 5) * 60,
-  type: (["focus", "routine", "learning"] as const)[i % 3], priority: i % 4 === 0 ? "high" : "normal",
+  type: (["focus", "routine", "learning"] as const)[i % 3],
 }));
 
 describe("planner invariants (edge cases)", () => {
@@ -77,7 +77,7 @@ describe("planner behaviour", () => {
   });
 
   test("a task that cannot fit reports the shortfall and offers 2 to 4 options", () => {
-    const t = T({ deadline: D(2), estimate: 600 });
+    const t = T({ deadline: D(2), estimate: 1200 });   // 20 h in 2 days: not even without its margin
     const input = inp([t]);
     const r = planAll(input, { keepExisting: true });
     expect(r.unplaced[t.id]).toBeGreaterThan(0);
@@ -97,7 +97,7 @@ describe("planner behaviour", () => {
     expect(planAll(inp([moved]), { keepExisting: true }).unplaced[t.id] ?? 0).toBe(0);
   });
 
-  test("'Do it now' for a short task due very soon (QA decision 4)", () => {
+  test("'Do it now' for a short task due very soon", () => {
     const t = T({ deadline: now + 45 * MIN, estimate: 30, type: "routine" });
     const input = inp([t]);
     const r = planAll(input, { keepExisting: true });
@@ -133,18 +133,29 @@ describe("planner behaviour", () => {
 });
 
 describe("clock format", () => {
-  test("24-hour by default; 12-hour when the user picks it", () => {
-    const { fmtClock, setClock12 } = require("../time") as typeof import("../time");
-    expect(fmtClock(17 * 60 + 30)).toBe("17:30");
-    setClock12(true);
-    expect([fmtClock(0), fmtClock(9 * 60 + 5), fmtClock(12 * 60), fmtClock(23 * 60 + 59)]).toEqual(["12:00 AM", "9:05 AM", "12:00 PM", "11:59 PM"]);
+  test("12-hour by default, on one line with its AM or PM; 24-hour when the user picks it", () => {
+    const { fmtClock, fmtShort, setClock12 } = require("../time") as typeof import("../time");
+    expect([fmtClock(0), fmtClock(9 * 60 + 5), fmtClock(12 * 60), fmtClock(23 * 60 + 59)]).toEqual(["12:00\u00a0AM", "9:05\u00a0AM", "12:00\u00a0PM", "11:59\u00a0PM"]);
+    expect([fmtShort(18 * 60), fmtShort(18 * 60 + 30)]).toEqual(["6\u00a0PM", "6:30\u00a0PM"]);
     setClock12(false);
+    expect([fmtClock(17 * 60 + 30), fmtShort(18 * 60)]).toEqual(["17:30", "18:00"]);
+    setClock12(true);
   });
-  test("a fixed time to the end of the day reads 24:00, a whole day reads All day (was 0:00 – 0:00)", () => {
-    const { fmtSpan, fmtEnd, setClock12 } = require("../time") as typeof import("../time");
-    expect([fmtSpan(0, 1440), fmtSpan(17 * 60, 1440), fmtSpan(18 * 60, 19 * 60 + 30)]).toEqual(["All day", "17:00 – 24:00", "18:00 – 19:30"]);
-    setClock12(true);
-    expect(fmtEnd(1440)).toBe("Midnight");
+  test("a fixed time to the end of the day reads Midnight or 24:00, a whole day reads All day (was 0:00 – 0:00)", () => {
+    const { fmtSpan, setClock12 } = require("../time") as typeof import("../time");
+    const spans = () => [fmtSpan(0, 1440), fmtSpan(17 * 60, 1440), fmtSpan(18 * 60, 19 * 60 + 30)];
+    expect(spans()).toEqual(["All day", "5:00\u00a0PM – Midnight", "6:00 – 7:30\u00a0PM"]);
     setClock12(false);
+    expect(spans()).toEqual(["All day", "17:00 – 24:00", "18:00 – 19:30"]);
+    setClock12(true);
+  });
+  test("AM or PM is said once when both ends share it", () => {
+    const { fmtRange, setClock12 } = require("../time") as typeof import("../time");
+    const ranges = () => [[17.5, 18.5], [11, 13], [12, 13], [23.5, 24.5]].map(([a, b]) => fmtRange(at(a), at(b)));
+    const at = (h: number) => new Date(2026, 11, 1, 0, h * 60).getTime();
+    expect(ranges()).toEqual(["5:30 – 6:30\u00a0PM", "11:00\u00a0AM – 1:00\u00a0PM", "12:00 – 1:00\u00a0PM", "11:30\u00a0PM – 12:30\u00a0AM"]);
+    setClock12(false);
+    expect(ranges()).toEqual(["17:30 – 18:30", "11:00 – 13:00", "12:00 – 13:00", "23:30 – 0:30"]);
+    setClock12(true);
   });
 });

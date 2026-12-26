@@ -61,6 +61,14 @@ export const MIGRATIONS: string[][] = [
     `ALTER TABLE tasks ADD COLUMN learned_factor REAL`,
     `ALTER TABLE sessions ADD COLUMN timed_min INTEGER`,
   ],
+  // 3: tasks with no deadline
+  [
+    `ALTER TABLE tasks ADD COLUMN open_ended INTEGER NOT NULL DEFAULT 0`,
+  ],
+  // 4: a margin the user trimmed or left out
+  [
+    `ALTER TABLE tasks ADD COLUMN margin_min INTEGER`,
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

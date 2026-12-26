@@ -1,22 +1,34 @@
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState, type ReactNode } from "react";
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
+import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
+import Animated, { useAnimatedStyle, type AnimatedStyle } from "react-native-reanimated";
+import Svg, { Circle, Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useShallow } from "zustand/react/shallow";
-import { onboarding as copy, remind } from "../copy";
+import { onboarding as copy, remind, taskPage } from "../copy";
+import { bookings, laterNight } from "../engine/dayClash";
 import { corrected, isActive } from "../engine/planner";
 import { fmtClock, fmtDayDate, fmtDur, fmtRange, fmtTime, MIN, relSession, WD } from "../engine/time";
 import type { Chronotype, Profile } from "../engine/types";
+import { textIn } from "../launch/scenes";
+import { stage, useIntroPlayed } from "../launch/stage";
 import { Halo } from "../mascot/Halo";
+import { palFor } from "../mascot/pal";
 import type { HaloState } from "../mascot/types";
 import { usePlan } from "../state/store";
 import { AddForm } from "../ui/AddForm";
 import { Pill } from "../ui/kit";
+import { KeyboardScroll } from "../ui/KeyboardScroll";
+import { LaterBed } from "../ui/LaterBed";
+import { Steps } from "../ui/Steps";
+import { inTwo, TallTitle } from "../ui/TallTitle";
 import { TimeField } from "../ui/TimeScrubber";
+import { endAt, startAt, type Span } from "../ui/timeText";
+import { mix } from "../ui/color";
 import { useTheme } from "../ui/ThemeProvider";
-import { radius, space, TOUCH } from "../ui/theme";
-import { previousStep, fixSleep, fixWorkEnd, fixWorkStart, type Step } from "./steps";
+import { Button } from "../ui/Button";
+import { paletteFor, space, TOUCH } from "../ui/theme";
+import { previousStep, fixSleep, type Step } from "./steps";
 
 const go = (step: Step) => usePlan.getState().setWelcome(step);
 const finish = () => go("done");
@@ -25,12 +37,7 @@ const finish = () => go("done");
 const answer = (patch: Partial<Profile>, field: string) => usePlan.getState().updateProfile(patch, [field], true);
 
 function Big({ children, onPress, ghost }: { children: string; onPress: () => void; ghost?: boolean }) {
-  const { c } = useTheme();
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.big, { backgroundColor: ghost ? "transparent" : c.primary, opacity: pressed ? 0.85 : 1 }]}>
-      <Text style={[s.bigTxt, { color: ghost ? c.primaryPress : c.onPrimary }]}>{children}</Text>
-    </Pressable>
-  );
+  return <Button size="lg" kind={ghost ? "ghost" : "fill"} onPress={onPress}>{children}</Button>;
 }
 
 function Says({ children, state = "explaining" }: { children: string; state?: HaloState }) {
@@ -55,7 +62,7 @@ function MiniPlan({ max }: { max?: number }) {
     <View style={[s.mini, { backgroundColor: c.surface, borderColor: c.line }]}>
       <View style={s.between}>
         <Text numberOfLines={1} style={[s.miniTitle, { color: c.ink }]}>{t.title}</Text>
-        <Text style={[s.small, { color: c.ink3 }]}>Due {fmtDayDate(t.deadline - 1)}</Text>
+        <Text style={[s.small, { color: c.ink3 }]}>{t.open ? taskPage.noDeadline : `Due ${fmtDayDate(t.deadline - 1)}`}</Text>
       </View>
       {list.map((x) => (
         <View key={x.id} style={[s.miniRow, { borderTopColor: c.line }]}>
@@ -71,31 +78,52 @@ function MiniPlan({ max }: { max?: number }) {
   );
 }
 
-function Frame({ children, foot }: { children: ReactNode; foot?: ReactNode }) {
+function Frame({ children, foot, footStyle }: { children: ReactNode; foot?: ReactNode; footStyle?: AnimatedStyle<ViewStyle> }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[s.frame, { paddingTop: insets.top + 20 }]}>{children}</ScrollView>
-      {foot && <View style={[s.foot, { paddingBottom: insets.bottom + 16 }]}>{foot}</View>}
+      <KeyboardScroll contentContainerStyle={[s.frame, { paddingTop: insets.top }]}>{children}</KeyboardScroll>
+      {foot && <Animated.View style={[s.foot, { paddingBottom: insets.bottom + 16 }, footStyle]}>{foot}</Animated.View>}
     </View>
   );
 }
 
+/**
+ * The first screen. On the very first launch HALO lands here (src/launch): he arrives already smiling, so he picks up
+ * the happy mood where the launch left it, and the text comes in as he lands.
+ */
 function Hello() {
-  const { c, mode } = useTheme();
+  const { c, mode, theme } = useTheme();
+  const played = useIntroPlayed();
+  const t0 = useAnimatedStyle(() => textIn(stage.intro.get(), 0));
+  const t1 = useAnimatedStyle(() => textIn(stage.intro.get(), 0.07));
+  const t2 = useAnimatedStyle(() => textIn(stage.intro.get(), 0.15));
+  const landed = useAnimatedStyle(() => ({ opacity: 1 - stage.cover.get() }));
+  const on = palFor(theme, mode);
+  // his shadow on the page
+  const ground = mix(c.bg, mode === "light" ? on.body : "#FFFFFF", mode === "light" ? 0.15 : 0.13);
   return (
-    <Frame foot={<><Big onPress={() => go("task")}>{copy.addFirst}</Big><Big ghost onPress={finish}>{copy.skip}</Big></>}>
-      {mode === "light" && (
-        <Svg pointerEvents="none" width={320} height={320} style={s.glow}>
-          <Defs><RadialGradient id="glow"><Stop offset="0" stopColor={c.mascot} stopOpacity={0.3} /><Stop offset="0.65" stopColor={c.mascot} stopOpacity={0} /></RadialGradient></Defs>
-          <Circle cx={160} cy={160} r={160} fill="url(#glow)" />
-        </Svg>
-      )}
+    <Frame footStyle={t2} foot={<><Big onPress={() => go("task")}>{copy.addFirst}</Big><Big ghost onPress={finish}>{copy.skip}</Big></>}>
       <View style={s.center}>
-        <Halo state="hello" size={150} />
-        <Text accessibilityRole="header" style={[s.display, { color: c.ink }]}>{copy.hi}</Text>
-        <Text style={[s.lead, { color: c.ink2 }]}>{copy.what}</Text>
-        <Text style={[s.small, { color: c.ink3 }]}>{copy.control}</Text>
+        <View style={s.home}>
+          {mode === "light" && (
+            <Animated.View pointerEvents="none" style={[s.glow, t0]}>
+              <Svg width={320} height={320}>
+                <Defs><RadialGradient id="glow"><Stop offset="0" stopColor={c.mascot} stopOpacity={0.3} /><Stop offset="0.65" stopColor={c.mascot} stopOpacity={0} /></RadialGradient></Defs>
+                <Circle cx={160} cy={160} r={160} fill="url(#glow)" />
+              </Svg>
+            </Animated.View>
+          )}
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, landed]}>
+            <Svg width={210} height={193.2} viewBox="0 0 500 460"><Ellipse cx={250} cy={430} rx={54 / 0.42} ry={3.4 / 0.42} fill={ground} /></Svg>
+          </Animated.View>
+          <Halo key={played ? "after" : "before"} state={played ? "happy" : "hello"} start={played ? 0.75 : 0} size={210} landing />
+        </View>
+        <Animated.Text accessibilityRole="header" style={[s.display, { color: c.ink }, t0]}>{copy.hi}</Animated.Text>
+        <Animated.View style={[s.helloText, t1]}>
+          <Text style={[s.lead, { color: c.ink2 }]}>{copy.what}</Text>
+          <Text style={[s.small, { color: c.ink3 }]}>{copy.control}</Text>
+        </Animated.View>
       </View>
     </Frame>
   );
@@ -108,7 +136,6 @@ function FirstTask() {
     <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: c.bg }}>
       <AddForm
         firstRun
-        header={<View style={s.taskHead}><Halo state="hello" size={44} /><Text accessibilityRole="header" style={[s.h1, { color: c.ink }]}>{copy.firstTask}</Text></View>}
         onDone={(id) => { if (id) usePlan.getState().setFirstTask(id); go(id ? "preview" : "q1"); }}
       />
     </View>
@@ -117,23 +144,23 @@ function FirstTask() {
 
 function Preview() {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
   const { t, mine } = useFirst();
   const margin = t ? corrected(t) - t.estimate : 0;
+  // his question stays at the bottom, in reach, however long the plan above it is
+  const offer = (
+    <View style={[s.offer, { backgroundColor: c.primarySoft }]}>
+      <Says>{copy.offer}</Says>
+      <View style={s.offerBtns}>
+        <Pressable accessibilityRole="button" onPress={() => go("q1")} style={[s.offerBtn, { backgroundColor: c.primary }]}><Text style={[s.linkTxt, { color: c.onPrimary }]}>{copy.yes}</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => go("reminders")} style={s.offerBtn}><Text style={[s.linkTxt, { color: c.onPrimarySoft }]}>{copy.later}</Text></Pressable>
+      </View>
+    </View>
+  );
   return (
-    <Frame>
-      <View style={s.centerTop}>
-        <Halo state="happy" size={96} />
-        <Text accessibilityRole="header" style={[s.h1, s.mid, { color: c.ink }]}>{copy.planned(mine.length, t?.title ?? "")}</Text>
-        {t && margin > 0 && <Text style={[s.small, s.mid, { color: c.ink2 }]}>{copy.margin(fmtDur(t.estimate), fmtDur(margin))}</Text>}
-      </View>
+    <Frame foot={offer}>
+      <TallTitle long above={insets.top + GAP} halo="happy" title={copy.planned(mine.length, t?.title ?? "")} sub={t && margin > 0 ? copy.margin(fmtDur(t.estimate), fmtDur(margin)) : undefined} />
       <MiniPlan />
-      <View style={[s.offer, { backgroundColor: c.primarySoft }]}>
-        <Says>{copy.offer}</Says>
-        <View style={s.offerBtns}>
-          <Pressable accessibilityRole="button" onPress={() => go("q1")} style={[s.offerBtn, { backgroundColor: c.primary }]}><Text style={[s.linkTxt, { color: c.onPrimary }]}>{copy.yes}</Text></Pressable>
-          <Pressable accessibilityRole="button" onPress={() => go("reminders")} style={s.offerBtn}><Text style={[s.linkTxt, { color: c.onPrimarySoft }]}>{copy.later}</Text></Pressable>
-        </View>
-      </View>
     </Frame>
   );
 }
@@ -142,21 +169,38 @@ const CHRONO: Chronotype[] = ["morning", "morning", "intermediate", "evening", "
 
 function Question({ q }: { q: 1 | 2 | 3 }) {
   const { c } = useTheme();
-  const p = usePlan((x) => x.profile);
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const { p, fixed } = usePlan(useShallow((x) => ({ p: x.profile, fixed: x.commitments })));
+  const { t } = useFirst();
   const [pick, setPick] = useState<number | null>(null);
   const [open, setOpen] = useState<"a" | "b" | null>(q === 1 ? "a" : null);
   if (!p) return null;
   const next = () => go(q === 1 ? "q2" : q === 2 ? "q3" : "reminders");
-  const work = p.workDays.length > 0;
+  const work = p.workDays.length > 0, noWork = !work && !p.assumed.includes("work");   // chosen, not just left empty
+  const hours = { start: p.workStart, end: p.workEnd };
+  const setHours = (t: Span) => answer({ workStart: t.start, workEnd: t.end }, "work");
+  // work until 1:00 and bed at 23:00: one of the two is off, and it is mostly the bedtime
+  const all = bookings(p, fixed), job = all.find((b) => b.id === "work"), night = job ? laterNight(p, all, job) : null;
+  const line = q === 1 ? copy.sleep : q === 2 ? copy.work : copy.best, [ask, why] = inTwo(line);
+  const foot = (
+    <View style={s.between}>
+      {q === 3 ? <Button kind="ghost" onPress={() => { answer({ chronotype: null }, "chronotype"); next(); }}>{copy.notSure}</Button> : <Button kind="ghost" onPress={next}>{copy.skipOne}</Button>}
+      <Steps at={q} of={3} label={copy.step(q, 3)} />
+      <Button onPress={next}>{q === 3 ? copy.done : copy.next}</Button>
+    </View>
+  );
   return (
-    <Frame foot={<Big onPress={next}>{q === 3 ? copy.done : copy.next}</Big>}>
-      <View style={s.between}>
-        <View style={s.dots}><Text style={[s.small, { color: c.ink2 }]}>{q} of 3</Text>{[1, 2, 3].map((i) => <View key={i} style={[s.dot, { backgroundColor: i <= q ? c.primary : c.surfaceSunk }]} />)}</View>
-        <Pressable accessibilityRole="button" onPress={next} style={s.link}><Text style={[s.linkTxt, { color: c.primaryPress }]}>{copy.skipOne}</Text></Pressable>
-      </View>
-      <Text style={[s.small, { color: c.ink3 }]}>{copy.live}</Text>
-      <MiniPlan max={3} />
-      <Says>{q === 1 ? copy.sleep : q === 2 ? copy.work : copy.best}</Says>
+    <Frame foot={foot}>
+      {t ? (
+        // there is a plan to look at: he asks from beside the answers
+        <View style={s.live}>
+          <Text style={[s.small, { color: c.ink3 }]}>{copy.live}</Text>
+          {/* on a small phone the five answers of the last one need the room */}
+          <MiniPlan max={q === 3 && height - insets.top - insets.bottom < 700 ? 1 : 3} />
+          <Says>{line}</Says>
+        </View>
+      ) : <TallTitle above={insets.top + GAP} halo="explaining" title={ask} sub={why} />}
       {q === 1 && (
         <>
           <TimeField label="Bedtime" value={p.sleep} open={open === "a"} onOpen={() => setOpen(open === "a" ? null : "a")} settle={(v) => fixSleep(p, "sleep", v)} onChange={(v) => answer({ sleep: v }, "sleep")} />
@@ -177,9 +221,16 @@ function Question({ q }: { q: 1 | 2 | 3 }) {
               );
             })}
           </View>
-          {work && <TimeField label="Starts" value={p.workStart} open={open === "a"} onOpen={() => setOpen(open === "a" ? null : "a")} settle={(v) => fixWorkStart(v, p.workEnd)} onChange={(v) => answer({ workStart: v }, "work")} />}
-          {work && <TimeField label="Ends" value={p.workEnd} open={open === "b"} onOpen={() => setOpen(open === "b" ? null : "b")} settle={(v) => fixWorkEnd(v, p.workStart)} onChange={(v) => answer({ workEnd: v }, "work")} />}
-          <View style={{ alignItems: "flex-start" }}><Pill pressed={!work} onPress={() => answer({ workDays: work ? [] : [1, 2, 3, 4, 5] }, "work")}>{copy.noHours}</Pill></View>
+          {!work && !noWork && <Text style={[s.small, { color: c.ink2 }]}>{copy.tapDays}</Text>}
+          {work && <TimeField label="Starts" value={p.workStart} open={open === "a"} onOpen={() => setOpen(open === "a" ? null : "a")} onChange={(v) => setHours(startAt(hours, v))} />}
+          {work && <TimeField label="Ends" value={p.workEnd} open={open === "b"} onOpen={() => setOpen(open === "b" ? null : "b")} onChange={(v, how) => setHours(endAt(hours, v, how))} />}
+          {night && (
+            <View style={s.past}>
+              <Text accessibilityLiveRegion="polite" style={[s.small, { color: c.onAccentSoft }]}>{copy.pastBed(fmtClock(p.sleep))}</Text>
+              <LaterBed p={p} night={night} onPress={() => answer(night, "sleep")} />
+            </View>
+          )}
+          <View style={{ alignItems: "flex-start" }}><Pill pressed={noWork} onPress={() => answer({ workDays: [] }, "work")}>{copy.noHours}</Pill></View>
         </>
       )}
       {q === 3 && (
@@ -191,30 +242,27 @@ function Question({ q }: { q: 1 | 2 | 3 }) {
               <Text style={[s.optionTxt, { color: c.ink }]}>{label}</Text>
             </Pressable>
           ))}
-          <Pressable accessibilityRole="button" onPress={() => { answer({ chronotype: null }, "chronotype"); next(); }} style={[s.link, { alignSelf: "center" }]}><Text style={[s.linkTxt, { color: c.primaryPress }]}>{copy.notSure}</Text></Pressable>
         </View>
       )}
     </Frame>
   );
 }
 
-/** The reminder soft-ask (R1): a sample of what would arrive, before the phone's own permission question. */
+/** The reminder soft-ask: a sample of what would arrive, before the phone's own permission question. */
 function Reminders() {
-  const { c } = useTheme();
+  const { c, theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { t, mine } = useFirst();
   const first = [...mine].sort((a, b) => a.start - b.start)[0];
   const [busy, setBusy] = useState(false);
   const yes = async () => { setBusy(true); await usePlan.getState().turnOnReminders("both"); finish(); };
   return (
     <Frame foot={<><Big onPress={busy ? () => {} : yes}>{remind.yes}</Big><Big ghost onPress={finish}>{remind.notNow}</Big></>}>
-      <View style={s.centerTop}>
-        <Halo state="hello" size={96} />
-        <Text accessibilityRole="header" style={[s.h1, s.mid, { color: c.ink }]}>{remind.ask}</Text>
-        <Text style={[s.small, s.mid, { color: c.ink2 }]}>{remind.askSub}</Text>
-      </View>
+      <TallTitle above={insets.top + GAP} halo="hello" title={remind.ask} sub={remind.askSub} />
       <View accessible accessibilityLabel="Example reminder" style={[s.note, { backgroundColor: c.surface, borderColor: c.line }]}>
         <View style={s.noteApp}>
-          <View style={[s.noteIcon, { backgroundColor: c.primary }]}><Halo state="hello" size={14} onHero /></View>
+          {/* the app icon's own dark ground in every mode: the button colour turns pale in the dark ones and he would fade into it */}
+          <View style={[s.noteIcon, { backgroundColor: paletteFor(theme, "light").heroA }]}><Halo state="hello" size={14} onHero /></View>
           <Text style={[s.noteMeta, { color: c.ink3 }]}>HALO · now</Text>
         </View>
         <Text numberOfLines={1} style={[s.noteTitle, { color: c.ink }]}>{first && t ? remind.sessionTitle(fmtTime(first.start), t.title, fmtDur((first.end - first.start) / MIN)) : remind.sessionTitle(fmtTime(19 * 60 * MIN + new Date(2026, 0, 1).getTime()), "Client proposal", "2 h")}</Text>
@@ -225,7 +273,7 @@ function Reminders() {
   );
 }
 
-/** First launch (W1): hello → first task → its plan → three questions → reminders, with the plan updating as you answer. */
+/** First launch: hello → first task → its plan → three questions → reminders, with the plan updating as you answer. */
 export function Welcome() {
   const { c, mode } = useTheme();
   const { step, hasTasks } = usePlan(useShallow((x) => ({ step: x.welcome, hasTasks: x.tasks.length > 0 })));
@@ -252,23 +300,25 @@ export function Welcome() {
 }
 
 const B = "PlusJakartaSans_700Bold", X = "PlusJakartaSans_800ExtraBold", M = "PlusJakartaSans_500Medium";
+const GAP = 14;
 const s = StyleSheet.create({
-  frame: { flexGrow: 1, paddingHorizontal: space.screen, paddingBottom: 24, gap: 14 }, foot: { paddingHorizontal: space.screen, paddingTop: 10, gap: 6 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 }, centerTop: { alignItems: "center", gap: 10, paddingTop: 12 }, mid: { textAlign: "center" },
-  display: { marginTop: 10, fontSize: 30, lineHeight: 36, fontFamily: X }, h1: { fontSize: 23, lineHeight: 30, fontFamily: X },
-  lead: { fontSize: 17, lineHeight: 25, textAlign: "center", fontFamily: M }, small: { fontSize: 13.5, lineHeight: 19, fontFamily: M },
-  big: { minHeight: 54, borderRadius: radius.full, alignItems: "center", justifyContent: "center" }, bigTxt: { fontSize: 16, fontFamily: X },
+  frame: { flexGrow: 1, paddingHorizontal: space.screen, paddingBottom: 24, gap: GAP }, foot: { paddingHorizontal: space.screen, paddingTop: 10, gap: 6 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 }, live: { gap: GAP, paddingTop: 20 },
+  display: { marginTop: 10, fontSize: 30, lineHeight: 36, fontFamily: X },
+  lead: { fontSize: 16, lineHeight: 24, textAlign: "center", fontFamily: M }, small: { fontSize: 13.5, lineHeight: 19, fontFamily: M },
+
   says: { flexDirection: "row", alignItems: "center", gap: 10 }, saysTxt: { flex: 1, fontSize: 16, lineHeight: 23, fontFamily: B },
-  glow: { position: "absolute", top: 60, alignSelf: "center" }, taskHead: { flexShrink: 1, gap: 12 }, dots: { flexDirection: "row", alignItems: "center", gap: 5 }, dot: { width: 22, height: 5, borderRadius: 5 },
+  glow: { position: "absolute", left: -55, top: -42 }, home: { width: 210, height: 193.2, transform: [{ translateX: -4 }] }, helloText: { alignItems: "center", gap: 10 },
   offer: { padding: 14, gap: 10, borderRadius: 20 }, offerBtns: { flexDirection: "row", gap: 6 }, offerBtn: { minHeight: TOUCH, paddingHorizontal: 16, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   note: { padding: 14, gap: 4, borderRadius: 20, borderWidth: 1 }, noteApp: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 2 },
-  noteIcon: { width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" }, noteMeta: { fontSize: 12.5, fontFamily: M },
-  noteTitle: { fontSize: 15, lineHeight: 21, fontFamily: B, fontVariant: ["tabular-nums"] }, noteBtns: { flexDirection: "row", gap: 22, marginTop: 8 }, noteBtn: { fontSize: 14, fontFamily: B },
+  noteIcon: { width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" }, noteMeta: { fontSize: 12, fontFamily: M },
+  noteTitle: { fontSize: 15, lineHeight: 21, fontFamily: B, fontVariant: ["tabular-nums"] }, noteBtns: { flexDirection: "row", gap: 22, marginTop: 8 }, noteBtn: { fontSize: 13.5, fontFamily: B },
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   mini: { paddingVertical: 12, paddingHorizontal: 14, gap: 4, borderRadius: 18, borderWidth: 1 }, miniTitle: { flexShrink: 1, fontSize: 15, fontFamily: X },
   miniRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 34, paddingLeft: 12, borderTopWidth: 1 }, strip: { position: "absolute", left: 0, top: 8, bottom: 8, width: 3, borderRadius: 3 }, miniDay: { width: 88, fontSize: 13.5, fontFamily: B },
-  link: { minHeight: TOUCH, minWidth: TOUCH, paddingHorizontal: 8, alignItems: "center", justifyContent: "center" }, linkTxt: { fontSize: 15, fontFamily: B },
-  time: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 64, paddingLeft: 16, paddingRight: 8, borderRadius: 16, borderWidth: 1 }, timeLabel: { fontSize: 15.5, fontFamily: B },
+  linkTxt: { fontSize: 15, fontFamily: B },
+  time: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 64, paddingLeft: 16, paddingRight: 8, borderRadius: 16, borderWidth: 1 }, timeLabel: { fontSize: 15, fontFamily: B },
+  past: { alignItems: "flex-start", gap: 8, paddingHorizontal: 4 },
   days: { flexDirection: "row", justifyContent: "space-between" }, day: { width: 42, height: 42, borderRadius: 21, borderWidth: 1.5, alignItems: "center", justifyContent: "center" }, dayTxt: { fontSize: 13.5, fontFamily: B },
   option: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1.5 }, radio: { width: 20, height: 20, borderRadius: 10 }, optionTxt: { flex: 1, fontSize: 15, fontFamily: B },
 });

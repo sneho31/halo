@@ -7,7 +7,7 @@ import { Segmented } from "../Segmented";
 import { SystemError } from "../SystemError";
 import { ThemeProvider } from "../ThemeProvider";
 
-/** Component tests (task 1.12): what a person, or a screen reader, can find and do. */
+/** Component tests: what a person, or a screen reader, can find and do. */
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const show = (ui: ReactElement) => render(<SafeAreaProvider initialMetrics={metrics}><ThemeProvider>{ui}</ThemeProvider></SafeAreaProvider>);
 

@@ -1,5 +1,5 @@
 /*
-  Effort calibration (task 4.2, Blueprint S7). When a task timed with the focus timer is finished, the time it
+  Effort calibration. When a task timed with the focus timer is finished, the time it
   really took is compared with the estimate. After 5 such tasks of a type, their average replaces the default
   margin for new tasks of that type. Limited to 0.6–2.5, so one odd task can't distort it.
 */
@@ -37,6 +37,9 @@ export function addToBook(book: CalBook, t: Task, ratio: number): CalBook {
   const list = (book[t.type] ?? []).filter((x) => x.id !== t.id);
   return { ...book, [t.type]: [...list, { id: t.id, r: ratio }].slice(-CAL_KEEP) };
 }
+
+/** How many finished tasks the timer measured, across all types. */
+export const timedCount = (book: CalBook): number => Object.values(book).reduce((a, l) => a + (l?.length ?? 0), 0);
 
 export const readBook = (db: HaloDb): CalBook => {
   try { return JSON.parse(getMeta(db, "calibration") ?? "{}") as CalBook; } catch { return {}; }

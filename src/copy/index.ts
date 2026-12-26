@@ -6,8 +6,13 @@
 export const tabs = { today: "Today", week: "Week", tasks: "Tasks", you: "You" } as const;
 
 export const today = {
+  freeUntilBed: (time: string) => `${time} free before bed`,
   nothingLeft: "Nothing left today",
-  needsLook: "Needs a look",   // the status badge when any task doesn't fully fit before its deadline
+  restTitle: "Rest day",
+  restBody: "HALO keeps today free.",
+  workToday: "I can work today",
+  workedToday: "Nothing needs today, so it stays free.",
+  needsLook: "At risk",   // the status badge when any task doesn't fully fit before its deadline: the same word as on Week and the task page
   allPlanned: "Nothing left to plan. Add a task when you're ready.",
   planAppears: "Your plan for today will appear here.",
   focusingNow: "Focusing now",
@@ -26,20 +31,25 @@ export const empty = {
 } as const;
 
 export const add = {
+  dueToday: "Today",
+  dueTomorrow: "Tomorrow",
+  dueDate: "Due date",
+  yesDate: (d: string) => `Yes, ${d}`,
+  checkDate: (d: string) => `Please check the date. Did you mean ${d}?`,
+  howLong: "How long will it take?",
+  stepExample: "e.g. write the 3 main headings",
+  removeStep: "Remove first step",
   title: "Add a task",
   addATask: "Add a task",
   placeholder: "e.g. Finish report by Friday, about 3 hours",
-  tip: "Tip: say what, when it's due, and how long.",
-  tryOne: "Try one",
   sayTask: "Say a task",
-  whenDue: "When is this due?",
   firstStep: "Add a first step (optional)",
-  stepAsk: "What's the first small step? It makes starting easier.",
+  stepAsk: (title: string) => `What's the first small step for ${title}? It makes starting easier.`,
   useStep: "Use this first step",
   ownStep: "Write my own",
+  notNow: "Not now",
+  stepSet: "Saved as the first step.",
   suggest: "Suggest a first step",
-  understood: "HALO understood",
-  thinking: "HALO is reading it again",
   planIt: "Plan it",
   addA11y: "Add a task",
   addHint: "Tap to type. Hold to talk.",
@@ -48,31 +58,70 @@ export const add = {
   dueTime: "Due time",
   starts: "Starts",
   ends: "Ends",
-  offer: (n: number) => `This fits better if I move ${n} later-due session${n === 1 ? "" : "s"}. Nothing else loses time.`,
-  moveThem: "Make room",
-  keepPlan: "Keep my plan",
-  partFits: (fits: string, needed: string) => `${fits} fits before the deadline. With a safety margin, this needs about ${needed}. I planned what fits.`,
   partFitsMore: "Options for this are coming soon.",
   ok: "OK",
+  urgent: "Urgent",
+  urgentSub: "Its sessions never get moved later",
+} as const;
+
+/** Over the Add field HALO asks one thing at a time; the three boxes below it fill in as the answers come. */
+export const addAsk = {
+  what: "What do you need to get done?",
+  name: "What is it?",
+  due: "When is it due?",
+  dueEvent: (event: string) => `When is the ${event}?`,
+  length: (verb: string | null, inTotal: boolean) => `${verb ? `How long do you want to ${verb}` : "How long will it take"}${inTotal ? " in total" : ""}?`,
+  guess: (time: string) => `I'll go with about ${time} then.`,
+  ready: "Got it. I'll find the time.",
+  urgent: "Urgent, got it. Its sessions never get moved later.",
+  fixed: "Got it. I'll plan around it.",
+  fixedTime: (span: string) => `What time? I guessed ${span}.`,
+  fixedWhen: "When does it start and end?",
+  changeTime: "Change the time",
+  command: "Here's what that changes.",
+  // the grey words behind the sentence ("Project report … by Saturday")
+  tapGrey: "Swipe right to add the grey words.",
+  addWords: (words: string) => `Add "${words}"`,
+  typeOrSay: "Type or say it",
+  typeHere: "Type it here",
+  // the boxes
+  box: { what: "What", due: "By when", length: "How long" },
+  fixedBox: { what: "What", due: "When", length: "Time" },
+  editName: "Name of the task",
+  boxLabel: (name: string, value: string | undefined, guess: boolean, note?: string) => `${name}: ${value ? `${guess ? "HALO's guess, " : ""}${value}` : "not set yet"}${note && !guess ? `, ${note}` : ""}`,
+  by: (time: string) => `By ${time}`,
+  weekly: "Weekly",
+  everyDay: "Every day",
+  myGuess: "My guess",
+  iGuess: (time: string) => `I guess ${time}`,
+  learned: "Learned",
+  notSure: "Not sure",
+  firstStep: "Add a first step",
 } as const;
 
 export const chips = {
   due: "Due",
   effort: "Effort",
-  priority: "Priority",
   missingDue: "When is it due?",
-  guess: "my guess",
-  ai: "AI",
-  learned: "learned",
-  check: "please check",
   past: "That date has passed. Did you mean today?",
 } as const;
 
 export const week = {
   riskNote: (n: number, title: string) => n === 1 ? `"${title}" doesn't fully fit before its deadline.` : `${n} tasks don't fully fit before their deadlines, starting with "${title}".`,
   rest: "Rest day",
-  explain: "The tick on each bar is that day's limit. No day goes past it.",
-  dueThisWeek: "Due this week",
+  explain: "Tap a day to see its tasks. The tick on each bar is that day's limit, and no day goes past it.",
+  today: "Today",
+  nothing: "Nothing planned for this day.",
+  inSessions: (time: string, n: number) => `${time} in ${n} sessions`,
+  due: "Due",
+  dueBy: (time: string | null) => (time ? `By ${time}` : "By the end of the day"),
+  thisWeek: "This week",
+  nextWeek: "Next week",
+  inWeeks: (n: number) => `In ${n} weeks`,
+  prev: "Previous week",
+  next: "Next week",
+  plannedOf: (cap: string) => ` planned of ${cap}`,
+  full: "Full",
   of: (planned: string, cap: string) => `${planned} of ${cap}`,
   free: "Free",
 } as const;
@@ -82,6 +131,7 @@ export const taskPage = {
   none: "No tasks yet. Add one and I'll plan it for you.",
   thisWeek: "This week",
   later: "Later",
+  noDeadline: "No deadline",
   done: "Done",
   gone: "This task is no longer here.",
   dateGone: "the date has passed",
@@ -93,12 +143,49 @@ export const taskPage = {
   whyMedium: "Medium tasks often take about a third longer",
   whyBig: "Big tasks usually take longer than planned",
   whyEnd: ", so HALO plans some extra room.",
+  marginTrimmed: (from: string, to: string) => `You trimmed the margin from ${from} to ${to}.`,
+  marginOut: (usual: string) => `Planned without a margin. HALO usually keeps ${usual} spare.`,
+  marginShort: (left: string) => `${left} of the margin has no free time yet.`,
+  changeMargin: "Change the margin",
+  howMuchMargin: "How much margin to keep",
+  marginNone: "None",
+  editTitle: "Edit task",
+  edit: "Edit",
+  name: "Name",
+  rename: "Rename the task",
+  close: "Close",
+  save: "Save",
+  dueToday: "today",
+  daysLeft: (n: number) => `${n} day${n > 1 ? "s" : ""} left`,
+  doneBadge: "Done",
+  sessionsHead: "Sessions",
+  sessionsHint: "tap one for details",
+  firstStepHead: "First step",
+  youSaid: (text: string) => `You said: “${text}”`,
+  reopen: "Reopen task",
+  wholeDone: "Whole task done",
+  markDone: "Mark done",
+  dateExample: "28 Dec",
+  dateUnknown: "I can't read that date. Try 28 Dec or 28/12.",
+  datePast: "That date has passed.",
+  timePast: "That time has passed.",
+  hours: "Hours",
+  hoursUnit: "h",
+  minutes: "Minutes",
+  minutesUnit: "min",
+  finishLabel: (title: string) => `Mark done: ${title}`,
+  reopenLabel: (title: string) => `Done: ${title}. Opens it again`,
+  delete: "Delete",
 } as const;
 
 /** What is said about one session. */
-/** Speaking a task. Problems use the plain system voice (UX principle M4). */
+/** Speaking a task. Problems use the plain system voice. */
 export const voice = {
   listening: "Listening…",
+  // the phone's recogniser takes a moment to start hearing; words said before it does are lost
+  getReady: "Getting ready…",
+  wait: "Start talking when it says Listening…",
+  inFieldWait: "Getting ready… talk when it says Listening.",
   release: "Release to cancel",
   hint: "Say a task, like “Essay by Friday, about 3 hours”",
   howTo: "Release to add · slide away to cancel",
@@ -110,7 +197,7 @@ export const voice = {
   other: "Voice stopped. You can try again or type it.",
 } as const;
 
-/** Focus mode (task 4.2). No mascot while focusing, plain words. */
+/** Focus mode. No mascot while focusing, plain words. */
 export const focus = {
   start: "Start focus",
   back: "Back to focus",
@@ -138,8 +225,8 @@ export const focus = {
   doneTitle: "That's the session.",
   doneText: (d: string, title: string) => `You focused for ${d} on ${title}. How did it go?`,
   earlyText: (title: string) => `The timer ended early for ${title}. How did it go?`,
-  doneBtn: "Done for this session",
-  taskBtn: "The whole task is finished",
+  doneBtn: "Session done",
+  taskBtn: "Whole task done",
   keepGoing: "Keep going now",
   plus: (n: number) => `+${n} min`,
   plusLabel: (n: number) => `Keep going for ${n} more minutes`,
@@ -159,9 +246,10 @@ export const focus = {
   breaksOn: "Short breaks between rounds of focus",
   breaksOff: "One long stretch of focus",
   rounds: "Focus rounds",
-  shortBreak: "Short break",
-  longEvery: "Long break",
-  longLen: "Long break length",
+  custom: "Custom",
+  roundLen: "Round",
+  shortBreak: "Break",
+  longFixed: "Every 4th break is a long one (15 min).",
   note: "Breaks happen inside your planned session, so your calendar stays the same.",
   liveRound: (r: number, n: number) => `Focusing · round ${r} of ${n}`,
   liveBreak: "On a break",
@@ -202,10 +290,18 @@ export const live = {
   chipDone: "Done",
 } as const;
 
-/** "This doesn't fit yet" (task 3.3, UX principle T8): ways to make it fit, never blame. */
+/** "This doesn't fit yet": ways to make it fit, never blame. */
 export const fit = {
   title: "This doesn't fit yet",
-  lead: (title: string, need: string, day: string, free: string, n: number) => `${title} needs ${need} before ${day}. ${free === "0 m" ? "Nothing fits yet." : `${free} fits.`} ${n > 1 ? `Here are ${n} ways to make it fit.` : "Here is what I can do."}`,
+  lead: (title: string, need: string, day: string, free: string, n: number) => `${title} needs ${need} by ${day}. ${/^0\sm$/.test(free) ? "Nothing fits yet." : `${free} fits.`} ${n > 1 ? `Here ${n > 3 ? "are the best ways" : `are ${n} ways`} to make it fit.` : "Here is what I can do."}`,
+  /** after a way that helped but was not enough by itself */
+  leadLeft: (title: string, left: string, day: string) => `That helps. ${title} still needs ${left} by ${day}.`,
+  /** only the margin is too long: the user's own hours have a place */
+  leadMargin: (title: string, own: string, day: string, margin: string, short: string) => `Your ${own} for ${title} fit by ${day}. The full ${margin} margin is ${short} too long.`,
+  leadNoMargin: (title: string, own: string, day: string, margin: string) => `Your ${own} for ${title} fit by ${day}. There's no room for the ${margin} margin.`,
+  yours: (own: string) => `Your ${own}`,
+  margin: (m: string | null) => `Margin: ${m ?? "none"}`,
+  room: (d: string) => `Room for ${d}`,
   needed: "Needed",
   free: "Fits",
   short: (d: string) => `Short by ${d}, with your daily limit and free time kept.`,
@@ -213,13 +309,39 @@ export const fit = {
   use: "Use this option",
   open: "Make it fit",
   ways: "Ways to make it fit",
+  showMoves: "See what moves",
+  hideMoves: "Hide details",
+  due: (when: string) => `Due ${when}`,
+  noDeadline: "No deadline",
+  joined: "a longer session",
+  more: (n: number) => `More ways (${n})`,
+  doneTrim: (title: string, own: string, spare: string) => `Done. ${title} fits now: your ${own} plus ${spare} spare.`,
+  doneBare: (title: string, own: string) => `Done. ${title} fits now: just your ${own}, nothing spare.`,
   doneLonger: (title: string) => `Done. Those days are a little longer now, and ${title} fits.`,
-  doneRest: (title: string) => `Done. Your rest day is used once, and ${title} fits.`,
+  doneLate: (title: string, until: string) => `Done. ${title} fits tonight, until ${until}. Late nights cost you the next day, so I kept tomorrow lighter.`,
+  doneRest: (title: string, left: string | null) => (left ? `Done. Your rest day is used once. ${left} of ${title} still won't fit.` : `Done. Your rest day is used once, and ${title} fits.`),
+  doneRoom: (title: string, n: number, left: string | null) => `Done. I moved ${n === 1 ? "that session" : "those sessions"}${left ? `. ${left} of ${title} still won't fit.` : `, and ${title} fits.`}`,
   doneDeadline: (title: string, when: string) => `I moved the deadline to ${when}. ${title} fits now.`,
   doneNow: (title: string) => `Started ${title} now.`,
 } as const;
 
-/** Changes HALO makes by itself (3.1, 3.7): small ones are shown after, bigger ones are asked first. */
+/** After a new due date or length: the task had sessions earlier today that nobody marked. */
+export const missed = {
+  title: (n: number) => (n === 1 ? "Did you do this session?" : "Did you do these sessions?"),
+  body: (title: string, n: number) => `${title} had ${n === 1 ? "a session" : `${n} sessions`} earlier today that ${n === 1 ? "isn't" : "aren't"} marked done.`,
+  show: (n: number) => (n === 1 ? "See the session" : "See the sessions"),
+  move: (n: number) => (n === 1 ? "No, move it" : "No, move them"),
+  did: (n: number) => (n === 1 ? "Yes, I did it" : "Yes, I did them all"),
+  some: "I did some of them",
+  which: "Which did you do?",
+  whichBody: "Tick the ones you did. I'll move the rest.",
+  save: "Save",
+  moved: (n: number, next: string | null) => `Done. I moved ${n === 1 ? "that session" : `${n} sessions`}.${next ? ` The next one is ${next}.` : ""}`,
+  marked: (n: number) => `Nice. I marked ${n === 1 ? "that session" : `${n} sessions`} done.`,
+  both: (did: number, moved: number) => `Done. I marked ${did} done and moved\u00a0${moved}.`,
+} as const;
+
+/** Changes HALO makes by itself: small ones are shown after, bigger ones are asked first. */
 export const change = {
   ask: (trigger: string, n: number) => `${trigger}. This changes ${n} session${n === 1 ? "" : "s"}.`,
   askSub: "Nothing moves until you say so. Want to look first?",
@@ -239,7 +361,7 @@ export const change = {
   askLabel: "Approve changes",
 } as const;
 
-/** Plan commands (W13): a sentence that changes the plan, previewed first. */
+/** Plan commands: a sentence that changes the plan, previewed first. */
 export const cmd = {
   label: "PLAN CHANGE",
   whichDay: "Which day?",
@@ -255,7 +377,12 @@ export const cmd = {
   moveIt: "Move it",
   noTask: (q: string) => `I couldn't find a task called "${q}". Check the name, or add it as a new task.`,
   nothingToMove: (title: string) => `${title} has no upcoming session to move.`,
-  tooLate: (when: string, due: string) => `${when} is after the deadline (${due}). Pick an earlier day.`,
+  tooLate: (when: string, due: string) => `${when} is after the deadline (${due}).`,
+  moveDue: "Move the deadline there",
+  orEarlier: "Or move its next session to an earlier day:",
+  dueTitle: (title: string) => `Change the deadline of ${title}?`,
+  dueIt: "Change the deadline",
+  onlySession: (when: string) => `Only move its next session (${when})`,
   full: (when: string, load: string, cap: string) => `${when} is full: ${load} of ${cap} planned.`,
   otherTime: (when: string) => `Move it to ${when} instead`,
   longer: (day: string, at: string) => `Make ${day} longer (${at})`,
@@ -263,7 +390,7 @@ export const cmd = {
   restUsed: (day: string) => `I'll use ${day} for work once instead.`,
 } as const;
 
-/** The weekly review (W10, R8): running totals only, never missed counts or streaks. */
+/** The weekly review: running totals only, never missed counts or streaks. */
 export const review = {
   title: "Your week",
   which: "Which week",
@@ -294,11 +421,17 @@ export const review = {
   open: "See your week in full",
 } as const;
 
+/** A time to type, on a 12-hour clock: the button beside it. */
+export const time = {
+  half: (label: string, pm: boolean) => `${label}, ${pm ? "PM" : "AM"}`,
+  flip: (pm: boolean) => `Changes it to ${pm ? "AM" : "PM"}`,
+  ruler: (label: string) => `${label}, on the ruler`,
+} as const;
+
 /** Adding a fixed time by hand. */
 export const fixed = {
   add: "Add a fixed time",
   edit: "Fixed time",
-  lead: "Classes, gym, meetings: HALO never plans over these.",
   what: "What is it?",
   placeholder: "e.g. Gym",
   when: "When",
@@ -306,25 +439,40 @@ export const fixed = {
   once: "Just once",
   from: "From",
   to: "To",
-  endAfter: "The end needs to be after the start.",
+  dialHint: "Grey is already booked. Drag the block, its ends, or the ruler.",
+  dialLabel: (list: string) => `Booked on these days: ${list}`,
+  busyDay: (day: string, title: string, span: string) => `${day} is busy then: ${title} ${span}.`,
+  moveToPick: "Move the time to pick it.",
+  fitsToo: (day: string) => `Find a time that fits ${day} too`,
+  movedToFit: (at: string, days: string) => `Moved to ${at} so it fits ${days}.`,
+  noFit: (day: string) => `No free time this long fits ${day} too. Make it shorter first.`,
+  clashCard: (title: string, days: string, span: string) => `This overlaps ${title} on ${days}, ${span}. Move it to save.`,
+  nextFree: "Next free time",
+  moveToSave: "Move it to save",
+  nameToSave: "Name it to save",
+  pickDay: "Pick a day to save",
+  newName: "New",
   remove: "Remove this fixed time",
   save: "Save",
 } as const;
 
-/** Recent changes (3.2): what HALO moved by itself, kept 7 days. */
+/** Recent changes: what HALO moved by itself, kept 7 days. */
 export const history = {
-  title: "Recent changes",
-  lead: "Every time HALO moved sessions by itself in the last 7 days, and why.",
-  none: "Nothing has moved in the last 7 days.",
+  title: "HALO's log",
+  lead: "Everything HALO did in the last 7 days, newest first, and why.",
+  none: "Nothing yet. What HALO plans, moves and changes shows up here.",
   today: "Today",
   yesterday: "Yesterday",
-  row: "Recent changes",
-  rowSub: "What HALO moved in the last 7 days",
+  row: "HALO's log",
+  rowSub: "Everything HALO did in the last 7 days",
+  holdHint: "Hold to see everything HALO did",
+  demo: "Demo tools",
 } as const;
 
 /** What changed about the user's day, for the change card and Recent changes. */
 export const dayChange = {
   restOn: (day: string) => `${day} is now a rest day`,
+  workToday: "You work today, just this once",
   restOff: (day: string) => `${day} is no longer a rest day`,
   workOn: (day: string) => `You now work on ${day}`,
   workOff: (day: string) => `You no longer work on ${day}`,
@@ -338,7 +486,7 @@ export const dayChange = {
   marked: (when: string, title: string) => `You marked ${when} as "${title}"`,
 } as const;
 
-/** Errors (Blueprint 5.7, M4): plain system voice, no mascot, the user's data is safe, and the next step. */
+/** Errors: plain system voice, no mascot, the user's data is safe, and the next step. */
 export const errors = {
   screenTitle: "Something went wrong on this screen",
   screenBody: "Your tasks and your plan are saved on this phone. Try again, or go back to Today.",
@@ -349,7 +497,7 @@ export const errors = {
 } as const;
 
 
-/** Moving one session (task 3.8). */
+/** Moving one session. */
 export const move = {
   title: "Move session",
   sub: (title: string, dur: string, when: string) => `${title} · ${dur} · now ${when}`,
@@ -368,8 +516,6 @@ export const move = {
   why: "Why here?",
   more: "More",
   less: "Less",
-  whyNot: (day: string) => `Why not ${day}?`,
-  whyNotAnswer: (day: string) => `${day} already has another session of this task. HALO spreads work so no day gets too heavy.`,
   today: "Today",
   tomorrow: "Tmrw",
 } as const;
@@ -379,18 +525,53 @@ export const ai = {
   section: "On-phone AI",
   title: "Understand messy sentences",
   sub: "A small AI model reads what you type, on your phone. Nothing is sent anywhere.",
-  download: (mb: number) => `Download (${mb} MB, Wi-Fi recommended)`,
+  download: (mb: number) => `Download (${mb} MB)`,
+  /* before it starts, when it would cost mobile data */
+  askData: (mb: number) => `You're on mobile data or a hotspot, and this is ${mb} MB.`,
+  waitWifi: "Wait for Wi-Fi",
+  useData: "Use mobile data",
+  starting: "Starting…",
   downloading: (p: number) => `Downloading… ${p}%`,
+  sofar: (got: number, all: number) => `${got} of ${all} MB`,
+  away: "You can close HALO, the download goes on.",
+  waiting: { wifi: "Waiting for Wi-Fi", network: "Waiting for a connection" },
+  later: {
+    wifi: (begun: boolean) => `It ${begun ? "goes on" : "starts"} once you're on Wi-Fi, also with HALO closed.`,
+    network: (begun: boolean) => `It ${begun ? "goes on" : "starts"} once you're online, also with HALO closed.`,
+  },
+  stay: "Keep HALO open until it's done.",   // only where it can't go on in the background
+  cancel: "Cancel",
+  tryAgain: "Try again",
   ready: "Downloaded and ready",
   use: "Use it",
   remove: "Delete the model",
   removed: "Deleted. HALO still understands tasks with its own rules.",
-  failed: "The download stopped. Try again on Wi-Fi.",
+  failed: (p: number) => (p ? `The download stopped at ${p}%. Try again, it goes on from there.` : "The download stopped before it was done."),
+  noRoom: "Your phone needs about 1.1 GB of free space for this.",
+  /* HALO says it when you are somewhere else in the app */
+  arrived: "The AI is ready. Messy sentences are fine now.",
+  lost: "The AI download stopped. You can try again under You, HALO.",
+  /* the notifications in the background ({…} is filled in on the phone): the progress, then one of the others when HALO isn't open.
+     Folded up, Android shows only the title and cuts its end: the percent stands early in it */
+  phone: {
+    channel: "On-phone AI",
+    title: "HALO's AI · {pct}% downloaded",
+    sofar: "{got} of {all} MB",
+    left: "about {min} min left",
+    soon: "under 1 min left",
+    cancel: "Cancel",
+    waiting: "HALO's AI is waiting for Wi-Fi",
+    waitingText: "{pct}% is here. It goes on by itself.",
+    done: "HALO's AI is ready",
+    doneText: "It reads messy sentences now, on your phone.",
+    failed: "HALO's AI didn't download",
+    failedText: "Tap to try again.",
+  },
   tidied: (title: string) => `I tidied the title: ${title}.`,
   tidying: "Tidying the title",
 } as const;
 
-/** Reminders: short, neutral system voice (M13). */
+/** Reminders: short, neutral system voice. */
 export const remind = {
   channel: "Session reminders",
   sessionTitle: (time: string, title: string, dur: string) => `${time} · ${title} (${dur})`,
@@ -403,28 +584,70 @@ export const remind = {
   moved: (title: string, when: string) => `I moved ${title} to ${when}.`,
   movedNoRoom: (title: string) => `I took ${title} out of this time. There is no free time for it before the deadline, so it shows "At risk".`,
   ask: "Want a short reminder before each session?",
-  askSub: "One reminder per session, 5 minutes before. Nothing while you sleep.",
+  askSub: "One reminder per session, 10 minutes before. Nothing while you sleep.",
   yes: "Yes, remind me",
   notNow: "Not now",
   blocked: "Notifications are off for HALO. You can turn them on in your phone's settings.",
   section: "Reminders",
   sessions: "Session reminders",
-  sessionsSub: "A short note before your sessions",
+  sessionsSub: "A short note 10 minutes before your sessions",
   checkin: "Evening check-in",
   checkinSub: "A note at this time when today had sessions",
   quiet: "Nothing arrives between your bedtime and wake-up time.",
-  notHelping: "The last few reminders didn't seem to fit. Want them to work differently?",
-  earlier: "15 minutes before",
-  fewer: "Only the first session each day",
-  keepThem: "Keep them as they are",
+  switched: "The last few reminders went by unused, so I'll only remind you before the first session of each day.",
+  notHelping: "The reminders still don't seem to help. Want to turn them off?",
+  keepAll: "Keep them all",
+  keepThem: "Keep them",
   turnOff: "Turn them off",
-  earlierNow: "Done. Reminders now come 15 minutes before.",
-  fewerNow: "Done. Only the first session each day gets a reminder.",
+  allNow: "OK. Every session gets a reminder again.",
   offNow: "Done. Session reminders are off. You can turn them back on in You.",
-  leadTitle: "How early",
-  scopeTitle: "Which sessions",
-  scopeAll: "Every session",
-  scopeFirst: "First of the day",
+} as const;
+
+/** The calendar and the clock that pop up for a date and a time. */
+export const pick = {
+  aDate: "Pick a date",
+  aTime: "Pick a time",
+  noDay: "Pick a day",
+  typeDate: "Type the date",
+  showCalendar: "Show the calendar",
+  typeTime: "Type the time",
+  showClock: "Show the clock",
+  prevMonth: "Previous month",
+  nextMonth: "Next month",
+  hour: "Hour",
+  minute: "Minutes",
+  cancel: "Cancel",
+  ok: "OK",
+} as const;
+
+/** Reminders the user sets: a name and a time, not a task. */
+export const mine = {
+  set: "Set as a reminder",
+  save: "Set reminder",
+  askDay: "Which day is the reminder for?",
+  askTime: "What time is the reminder for?",
+  timePast: "That time has already passed. What time instead?",
+  box: { what: "What", due: "Day", length: "Time" },
+  lead: (min: number, time: string) => (min === 0 ? `At ${time}` : min === 1440 ? "1 day before" : min >= 60 ? `${min / 60} h before` : `${min} min before`),
+  before: (min: number) => (min === 0 ? "" : min === 1440 ? " That's the day before." : ` That's ${min >= 60 ? `${min / 60} h` : `${min} min`} before.`),
+  willRing: (when: string, before: string) => `I'll remind you ${when}.${before}`,
+  saved: (title: string, when: string) => `I'll remind you ${when}: ${title}.`,
+  silent: (title: string) => `I saved ${title}, but notifications are off for HALO, so your phone won't show it. You can turn them on in your phone's settings.`,
+  snoozed: (time: string) => `I'll remind you again at ${time}.`,
+  note: "You asked me to remind you.",
+  done: "Done",
+  doneMsg: (title: string) => `Done: ${title}.`,
+  openMsg: (title: string) => `${title} is back in your reminders.`,
+  deleted: (title: string) => `I deleted the reminder ${title}.`,
+  section: "Reminders",
+  title: "Reminder",
+  name: "Name",
+  day: "Day",
+  time: "Time",
+  when: "Remind me",
+  gone: "This reminder is no longer here.",
+  rowLabel: (title: string, when: string, done: boolean) => `Reminder: ${title}, ${when}${done ? ", done" : ""}`,
+  widgetSet: "Reminder set",
 } as const;
 
 /** The evening check-in. No blame: a moved session is just moved. */
@@ -454,6 +677,7 @@ export const checkIn = {
   outFinished: "Finished. Its other sessions go away.",
   outFinishedOnly: "Finished.",
   outMore: (d: string, due: string) => `About ${d} more gets planned before ${due}.`,
+  outMoreOpen: (d: string) => `About ${d} more gets planned in the next two weeks.`,
   outLess: (d: string) => `About ${d} less planned later.`,
   outSame: "The rest of the plan stays as it is.",
   lastStretch: (p: number) => `Last stretches often take longer, so I planned as if ${p}%.`,
@@ -463,7 +687,7 @@ export const strip = {
   done: "Done",
   part: "Part done",
   running: "In progress",
-  unmarked: "Not marked",
+  unmarked: "Not done yet",
   planned: "Planned",
   left: (time: string) => `${time} left`,
   in: (time: string) => `In ${time}`,
@@ -477,10 +701,10 @@ export const onboarding = {
   what: "Tell me what you need to do. I'll find time for it.",
   control: "I suggest a plan. You can change anything.",
   addFirst: "Add my first task",
+  firstTask: "Your first task",
   skip: "Skip for now",
   tapPlus: "Tap + to type",
   holdPlus: "Hold + to talk",
-  firstTask: "What do you need to get done?",
   planned: (n: number, title: string) => n ? `Done. I planned ${n} session${n === 1 ? "" : "s"} for "${title}".` : `I saved "${title}".`,
   margin: (estimate: string, margin: string) => `Your ${estimate}, plus ${margin} of margin, because tasks often take longer than planned.`,
   noneFit: "No sessions fit yet.",
@@ -490,26 +714,51 @@ export const onboarding = {
   later: "Later",
   live: "Your plan updates as you answer",
   skipOne: "Skip",
+  step: (n: number, of: number) => `Question ${n} of ${of}`,
   next: "Next",
   done: "Done",
-  sleep: "When do you sleep on days off? I won't plan anything then.",
+  sleep: "When do you usually sleep? I won't plan anything then.",
   work: "When do you work or study? I'll plan around it.",
   noHours: "I don't have fixed hours",
+  tapDays: "Tap the days you work or study.",
+  pastBed: (bed: string) => `That runs past your bedtime, ${bed}.`,
   best: "Are you more of a morning or an evening person? I'll put hard work at your best time.",
   people: ["Definitely a morning person", "More morning than evening", "Somewhere in between", "More evening than morning", "Definitely an evening person"],
   notSure: "Not sure",
 } as const;
 
-/** What HALO says. First person, 1–2 short sentences, one idea each (UX principles M10–M13). */
+/** New versions of the app: the bar above the tabs and the version row on the You page. */
+export const update = {
+  ready: "A new version of HALO is ready",
+  restart: "Restart",
+  later: "Later",
+  version: (v: string) => `Version ${v}`,
+  installed: "As installed",
+  updated: (date: string) => `Updated ${date}`,
+  checking: "Checking for updates…",
+  downloading: "Downloading the update…",
+  readyRow: "Update ready",
+  current: "You're up to date",
+  failed: "Couldn't check. Are you online?",
+  check: "Check",
+  off: "Updates come to the installed app",
+};
+
+/** What HALO says. First person, 1–2 short sentences, one idea each. */
 export const halo = {
-  planned: (n: number, title: string, days: number, due: string) => n ? `Done. I planned ${n} session${n === 1 ? "" : "s"} for ${title} ${days > 1 ? `over ${days} days ` : ""}before ${due}.` : `I saved ${title}.`,
+  planned: (n: number, title: string, due: string) => n ? `I planned ${n} session${n === 1 ? "" : "s"} before ${due}.` : `I saved ${title}.`,
   partPlanned: (title: string, left: string) => `I planned what fits for ${title}. ${left} is still open, so it shows "At risk".`,
   noneFits: (title: string) => `Nothing fits for ${title} before the deadline yet, so it shows "At risk". Make it fit has options.`,
   tonight: "tonight ends",
   endOfTomorrow: "tomorrow ends",
-  theDeadline: "the deadline",
-  madeRoom: (n: number) => `I moved ${n} later-due session${n === 1 ? "" : "s"} to make room.`,
+  /** other tasks gave up some of their margin (never their own hours) */
+  trimmed: (title: string | null, n: number) => `I used some spare time from ${title ?? `${n} other tasks`}.`,
+  /** the margin gave way: only the hours the user gave are planned */
+  noMargin: (own: string) => `That's your ${own}, with no time to spare.`,
+  plannedOpen: (n: number, title: string) => n ? `I planned ${n} session${n === 1 ? "" : "s"}, with no deadline.` : `I saved ${title}.`,
+  madeRoom: (n: number) => `To make room, I moved ${n} session${n === 1 ? "" : "s"} of tasks due later.`,
   fixedSaved: (title: string) => `Got it. I'll plan around ${title}.`,
+  clashRefused: (title: string) => `That would sit on top of ${title}, so I kept it as it was. Pick a free time.`,
   fixedMoved: (n: number, title: string) => `I moved ${n} session${n === 1 ? "" : "s"} around ${title}.`,
   left: (time: string, title: string) => `Nice. ${time} left for ${title}.`,
   nothingLeft: (title: string) => `Nice. Nothing left to plan for ${title}.`,
@@ -519,29 +768,31 @@ export const halo = {
   notDone: (title: string) => `Marked as not done. I planned time for ${title} again.`,
   deleted: (title: string) => `Deleted ${title}.`,
   planUpdated: "Plan updated.",
+  dueMoved: (title: string, day: string) => `${title} is now due ${day}. I planned it again.`,
+  dueShort: (title: string, day: string, short: string) => `${title} is now due ${day}. ${short} doesn't fit before then.`,
   undone: "Undone. Everything is back as it was.",
   newWeek: "New week. Want to look at your plan?",
   lookAtWeek: "Look at my week",
   notNow: "Not now",
   undo: "Undo",
   dismiss: "Dismiss",
-  clashRefused: (title: string) => `That would sit on top of ${title}, so I kept it as it was. Pick a free time.`,
   hasMessage: "HALO has a message",
 } as const;
 
 /** Questions HALO asks once, when they first matter. Buttons start with a verb. */
 export const ask = {
-  limit: (time: string, day: string) => `Done. This puts ${time} on ${day}. Is that too much?`,
+  limit: (time: string, day: string) => `${day} has ${time} planned. Is that too much?`,
   keep: (time: string) => `Keep ${time}`,
   makeIt: (time: string) => `Make it ${time}`,
   limitSet: (time: string) => `Got it. At most ${time} a day.`,
-  rest: (day: string) => `Done. This plans work on ${day}. Is that a rest day?`,
+  rest: (day: string) => `I planned work on ${day}. Is that a rest day?`,
   planOn: (day: string) => `Plan on ${day}s`,
   restOn: (day: string) => `Rest on ${day}s`,
   restSet: (day: string) => `Got it. ${day}s stay free.`,
   sleep: (from: string, to: string) => `I guessed you sleep from ${from} to ${to}. Is that right?`,
-  work: (from: string, to: string) => `I guessed you work or study from ${from} to ${to}. Is that right?`,
-  noWork: "I guessed you have no fixed hours. Is that right?",
+  work: "Do you have fixed work or study hours? I'll plan around them.",
+  addWork: "Add my hours",
+  noWork: "No fixed hours",
   best: "When do you focus best? I'll put hard work there.",
   morning: "Morning",
   between: "In between",
@@ -549,9 +800,23 @@ export const ask = {
   keepIt: "Keep it",
   changeIt: "Change it",
   thanks: "Thanks. I'll remember that.",
+  /** a fixed time runs into the night: "Work runs past your bedtime, 11:00 PM." */
+  pastBed: (title: string, bed: string) => `Got it. ${title} runs past your bedtime, ${bed}. Do you sleep later?`,
+  leaveIt: "Leave it",
+  nightSet: (bed: string, wake: string) => `Got it. You sleep from ${bed} to ${wake} now.`,
 } as const;
 
 export const you = {
+  statFocused: "Focused",
+  statFinished: "Finished",
+  statBusiest: "Busiest",
+  tasksWord: (n: number) => (n === 1 ? "task" : "tasks"),
+  sleepRow: (from: string, to: string) => `Sleep ${from}–${to}`,
+  workRow: (from: string, to: string) => `Work ${from}–${to}`,
+  checkinRow: (at: string) => `Check-in ${at}`,
+  focusRow: (focus: number, brk: number) => `${focus} min focus · ${brk} min breaks`,
+  clock12: "12-hour",
+  clock24: "24-hour",
   title: "You",
   kicker: "Your profile and settings",
   changeLook: "Change how HALO looks",
@@ -572,16 +837,32 @@ export const you = {
   beforeSessions: "Before sessions",
   off: "Off",
   noBreaks: "No breaks",
-  voiceName: { chatty: "Chatty", quiet: "Quiet", off: "Off" } as Record<string, string>,
+  haloSub: "What he learned, AI, his changes",
   boldName: { ask: "Asks before moving", balanced: "Balanced", auto: "Moves on its own" } as Record<string, string>,
-  aiOn: "On · works offline",
+  aiOn: "AI on",
+  aiComing: (p: number) => `AI downloading, ${p}%`,
   aiNone: "Not downloaded",
   soundsOn: "Sounds on",
   soundsOff: "Sounds off",
   fixedTimes: "Fixed times",
   addFixed: "Add a fixed time",
   /* the Your day dial */
-  dialHint: "Drag the moon or alarm to change sleep. Tap a block, then drag its ends.",
+  dialHint: "Tap a block to change it. Drag the moon or alarm for sleep.",
+  pickedHint: "Drag the block to move it, or drag its ends.",
+  ghostHint: (title: string) => `Dashed: ${title} on its other days. It can't move into them.`,
+  stopAt: (at: string, title: string, days: string) => `Stops at ${at}: ${title} on ${days}`,
+  jumpPast: (title: string, days: string, at: string) => `${title} is there on ${days}. Nearest free: ${at}.`,
+  keepDragging: "Keep dragging to jump past it.",
+  fills: (len: string, full: string) => `Only ${len} free here, so it fills the gap. Drag to a bigger gap to get ${full} back.`,
+  noRoom: "No free time on these days. Make it shorter first.",
+  /** a time runs into the night: bedtime can move for it (and the wake-up too, when HALO only guessed both) */
+  laterNight: (bed: string, wake: string | null) => (wake ? `Sleep from ${bed} to ${wake}` : `Move bedtime to ${bed}`),
+  overlaps: (b: string, a: string, by: string) => `${b} overlaps ${a} by ${by}`,
+  startAt: (at: string) => `Start at ${at}`,
+  endAt: (at: string) => `End at ${at}`,
+  wholeWeek: "Whole week",
+  rest: "rest",
+  dayOff: "off",
   freeFor: "free for plans",
   restDay: "Rest day",
   restDayNote: "HALO plans nothing",
@@ -599,27 +880,237 @@ export const you = {
   noneOn: (day: string) => `Nothing fixed on ${day}. Add work, a class or the gym, and HALO plans around it.`,
   restEmpty: "A rest day. HALO keeps it clear, so only sleep shows here.",
   plansTitle: "How HALO plans",
+  dayTitle: "Your day",
+  changesTitle: "When plans change",
+  reserve: { little: "A little", some: "Some", plenty: "Plenty" },
+  upTo: (len: string) => `up to ${len} a day`,
+  noRest: "No rest days",
   dialLabel: (day: string, list: string) => `${day}: ${list}`,
   nFixedTimes: (n: number) => `${n} fixed`,
   fixedExample: "Gym every Tuesday 18:00 to 19:00",
-  voice: { chatty: "Short notes at natural pauses", quiet: "Only explains plan changes", off: "Plain text, no mascot" },
-  learned: "Learned lengths",
-  learnedSub: (n: number) => `${n} task length${n === 1 ? "" : "s"} you corrected, used for similar tasks`,
-  learnedNone: "When you change a length, HALO remembers it for similar tasks",
+  learned: "HALO learns your lengths",
+  learnedSub: (corrected: number, timed: number) => [corrected ? `${corrected} length${corrected === 1 ? "" : "s"} you corrected` : "", timed ? `${timed} timed task${timed === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "),
+  learnedNone: "From the lengths you correct and the time you focus",
   forget: "Forget",
-  boldness: { ask: "Asks before moving anything", balanced: "Moves up to 3 sessions, asks for more", auto: "Moves what it needs, then tells you" },
   haptics: "Small vibrations when you adjust or finish something",
   sessions: "How back-to-back sessions are drawn",
   sounds: "A tick as the time dial turns, and a soft chime when something is done. Quiet when your phone is on silent or vibrate.",
   appearance: "Appearance",
   mode: { light: "Light", dark: "Dark", black: "Pitch black" },
-  mascot: "Mascot",
-  mascotName: { halo: "HALO", hood: "Hood" },
-  mascotSub: { halo: "The cat with a halo", hood: "The hooded figure" },
-  mascotOff: "HALO's voice is off, so the mascot stays hidden. Turn it on in HALO.",
   theme: "Theme",
   blackNote: "Pitch black uses greys, with one warm accent for “now”. Your theme's colours come back in Light and Dark.",
 } as const;
 
-/** Words HALO never uses (UX principles: no guilt, no pressure). */
+/** The home-screen widgets (Now, Now and next, Quick add) and the add sheet that opens over the home screen. */
+export const widgets = {
+  // Now, and Now and next: {x} is a length ("18 min", "1 h 20 m"), {t} a time, {a} and {b} counts
+  today: "Today",
+  now: "Now",
+  next: "Next",
+  left: "{x} left",
+  until: "Until {t}",
+  thenAt: "Then {t}",
+  due: "Due {date}",
+  inX: "In {x}",
+  atT: "At {t}",
+  tomorrowAt: "Tomorrow, {t}",
+  comingUp: "Coming up",   // over the list; it can run into tomorrow
+  tomorrow: "Tomorrow",
+  noMore: "Nothing else today",
+  dayDone: "Day's done",
+  finished: "{a} of {b} finished",
+  howWent: checkIn.title,   // under "Day's done", while some sessions aren't ticked off
+  free: "Free today",
+  freeNow: "Free now",   // later on a day that had something in it
+  tapAdd: "Tap to add a task",
+  forToday: "for today's plan",   // under "Open HALO", when he hasn't been opened for days
+  addOne: "Add a task",
+  atRisk: (n: number) => `${n} ${n === 1 ? "task" : "tasks"} at risk`,
+  h: "h",
+  m: "m",
+  min: "min",
+  focus: "Start focus",
+  markDone: "Mark done",
+  // Quick add
+  addHint: "Add a task…",
+  byTyping: "Add by typing",
+  byVoice: "Add by voice",
+  sheetTitle: "Add to HALO",
+  sheetHint: "Say what and by when. HALO finds the time.",
+  add: "Add",
+  listening: "Listening…",
+  getReady: "Getting ready…",
+  typeInstead: "Type instead",
+  stop: "Done",
+  working: "Finding the time…",
+  planned: "Planned",
+  added: "Added",
+  dueOn: (date: string) => `due ${date}`,
+  sessions: (time: string, n: number) => `${time} in ${n} ${n === 1 ? "session" : "sessions"}.`,
+  partFit: (time: string) => `${time} didn't fit before the deadline. Open HALO to make room.`,
+  noMargin: (own: string) => `That's your ${own}, with no time to spare.`,
+  undo: "Undo",
+  openHalo: "Open HALO",
+  close: "Done",
+  undone: "Taken back. Change it and add again.",
+  notHeard: "Didn't catch that. Type it, or tap the mic to try again.",
+} as const;
+
+/** Calendar connection (User Setup > Calendar): connect, plan around events, show the plan in a HALO calendar. */
+export const calendar = {
+  section: "Calendar",
+  googleName: "Google Calendar",
+  connectRowSub: "Plan around your meetings and plans",
+  primary: "Your main calendar",
+  previewNone: "No all-day events",
+  rowOff: "Not connected · plan around your meetings",
+  rowOn: (n: number) => `Plans around ${n} calendar${n === 1 ? "" : "s"}`,
+  rowSignIn: "Sign in again to keep it up to date",
+  // connect
+  connectTitle: "Connect your calendar",
+  perkPlanTitle: "Plans around your events",
+  perkPlan: "Meetings and plans on your calendar stay free.",
+  perkShowTitle: "Puts your plan on your calendar",
+  perkShow: "Only if you want, in a separate HALO calendar.",
+  perkPrivateTitle: "Stays private",
+  perkPrivate: "Event names stay on this phone. HALO's AI never sees them.",
+  google: "Continue with Google",
+  demo: "Try the demo calendar",
+  fine: "You can disconnect at any time in You › Calendar.",
+  waiting: "Waiting for Google…",
+  pickTitle: "Plan around which calendars?",
+  signedAs: "Signed in as",
+  pickSub: "HALO keeps time free for events on the calendars you turn on. You can change this later.",
+  neverOwn: "HALO never reads its own calendar.",
+  shared: "Shared with you",
+  unreadable: "Google won't share this one with HALO",
+  noneOn: "Turn on at least one calendar to plan around.",
+  noCalendars: "This account has no calendars HALO can read.",
+  showTitle: "Show your plan on your calendar?",
+  modeTitle: { off: "Don't show", deadlines: "Deadlines only", sessions: "Deadlines and sessions" },
+  modeSub: { off: "Nothing is added to your calendar", deadlines: "Each task's title and due time", sessions: "Every work session too, kept in step with your plan" },
+  modeShort: { off: "Off", deadlines: "Deadlines", sessions: "All sessions" },
+  modeLong: { off: "Nothing is added to your calendar", deadlines: "Each task's title and due time", sessions: "Deadlines and every work session, kept in step with your plan" },
+  recommended: "Recommended",
+  showNote: "Added to a separate HALO calendar, with no extra reminders.",
+  showNoteOff: "Your calendar stays exactly as it is.",
+  previewDay: "Your calendar",
+  previewDue: "Due: Read chapter 4",
+  previewMine: "Dentist",
+  previewHalo: "Client proposal",
+  noWrite: "You allowed HALO to read your calendar but not to add one, so your plan stays in HALO. To change that, disconnect and connect again.",
+  connect: "Connect",
+  next: "Next",
+  back: "Back",
+  reading: "Reading your calendar…",
+  steps: (i: number, n: number) => `Step ${i} of ${n}`,
+  // errors (the user closing Google's screen is not an error: nothing is said)
+  err: {
+    offline: "Couldn't reach Google. Check the connection and try again.",
+    noAccess: "HALO needs to see your calendar to plan around it. Try again and leave calendar access ticked.",
+    notSetUp: "Google sign-in isn't set up for this version of HALO yet. The demo calendar works meanwhile.",
+    noPlay: "Connecting a Google calendar needs Google Play services on this phone.",
+    busy: "Google is busy right now. Try again in a minute.",
+    other: "Something went wrong with Google. Try again in a moment.",
+  },
+  // "Can I plan here?"
+  askTitle: "Can I plan here?",
+  of: (i: number, n: number) => `${i} of ${n}`,
+  // HALO asks about the user, not about itself: "free" never means two things
+  ask: {
+    allDay: (title: string, days: string) => `${title} is on ${days}. Will it keep you busy?`,
+    free: "This is marked free in your calendar. Are you free then?",
+    maybe: "You said maybe. Are you going?",
+    focus: "This is focus time. Want your tasks to go here?",
+    long: (dur: string) => `This takes ${dur}. Are you busy the whole time?`,
+  },
+  thisEvent: "This event",
+  tag: { allDay: "All day", free: "Marked as free", maybe: "Maybe", focus: "Focus time", long: "Long block" },
+  // the two answers, worded for each kind of event (other = an ordinary event, tapped in the timeline)
+  busy: { allDay: "Busy all day", free: "I'm busy", maybe: "I'm going", focus: "Leave it alone", long: "Busy the whole time", other: "I'm busy" },
+  open: { allDay: "Just a reminder", free: "I'm free", maybe: "Not going", focus: "Yes, use it", long: "Not really", other: "I'm free" },
+  /** "No work 20:30 – 21:00", "No work that day", with ", each time it repeats" for a repeating event. */
+  busySub: (when: string, repeat: boolean) => `No work ${when}${repeat ? ", each time it repeats" : ""}.`,
+  focusBusySub: (repeat: boolean) => `I'll keep it clear${repeat ? ", each time it repeats" : ""}.`,
+  openSub: (repeat: boolean) => `Work can go there${repeat ? ", each time it repeats" : ""}.`,
+  allDayOpenSub: "Plan my day as usual.",
+  focusOpenSub: (repeat: boolean) => `Sessions can go here${repeat ? ", each time it repeats" : ""}.`,
+  thatDay: "that day",
+  thoseDays: "on those days",
+  repeats: "Repeats",
+  later: "Ask me later",
+  allChecked: "Nothing to check. Your calendar is all clear.",
+  eventGone: "This event is no longer on your calendar.",
+  done: "Done",
+  // one event
+  eventTitle: "From your calendar",
+  editInGoogle: "To change the event itself, open it in Google Calendar.",
+  untitled: "Busy",
+  allDay: "All day",
+  keptFree: "You're busy",
+  canPlan: "Work can go here",
+  // Today
+  card: (n: number) => `${n} calendar event${n === 1 ? "" : "s"} to check`,
+  cardSub: (n: number) => `Will ${n === 1 ? "it" : "they"} keep you busy?`,
+  choose: "Choose",
+  signInCard: "Your calendar needs you to sign in again",
+  signInSub: "Until then I plan around what I saw last.",
+  signIn: "Sign in",
+  // settings
+  synced: (when: string) => `Synced ${when}`,
+  at: (t: string) => `at ${t}`,
+  signInRow: "Sign in again to keep your calendar up to date",
+  demoTool: "Demo calendar",
+  demoToolSub: "Connect made-up events, no Google account",
+  justNow: "just now",
+  offline: (when: string) => `Offline · using what I saw ${when}`,
+  neverSynced: "Not read yet",
+  planAround: "Plan around",
+  planAroundSub: "HALO keeps time free for events on these",
+  toCheck: (n: number) => `${n} event${n === 1 ? "" : "s"} to check`,
+  showOn: "Show on your calendar",
+  inHalo: ", in a separate HALO calendar",
+  owns: "Change your plan in HALO: HALO's calendar follows it, and edits made there are put back.",
+  syncNow: "Sync now",
+  syncing: "Syncing…",
+  privacy: "Event names stay on this phone. HALO's AI never sees them.",
+  demoNote: "Demo calendar: made-up events, no Google account.",
+  disconnect: "Disconnect",
+  disconnectTitle: "Disconnect your calendar?",
+  disconnectBody: "HALO stops reading your calendar and plans around your fixed times only.",
+  removeHalo: "Also remove the HALO calendar from Google",
+  cancel: "Cancel",
+  // HALO says
+  connected: (n: number) => `Connected. I'm planning around ${n} calendar event${n === 1 ? "" : "s"}.`,
+  /** said after connecting when Google wouldn't give a calendar's events */
+  skipped: (names: string[]) => `Google wouldn't share ${names.join(" or ")} with me, so I turned ${names.length === 1 ? "it" : "them"} off.`,
+  connectedNone: "Connected. Nothing on your calendar needs room in the next weeks.",
+  disconnected: "Disconnected. I plan around your fixed times only now.",
+  haloGone: "The HALO calendar was removed in Google, so I stopped adding your plan there. You can turn it on again in You › Calendar.",
+  writeOff: "Google didn't allow HALO to add a calendar, so your plan stays in HALO.",
+  answered: "Got it. Your plan already fits.",
+  // change card triggers (they follow "Because …", so they never start with a name)
+  trigger: {
+    connected: "Your calendar is connected",
+    changed: "Your calendar changed",
+    added: (t: string) => `"${t}" is on your calendar`,
+    gone: (t: string) => `"${t}" left your calendar`,
+    moved: (t: string) => `"${t}" moved on your calendar`,
+    keep: (t: string) => `You're keeping "${t}" free`,
+    open: (t: string) => `"${t}" is open for planning`,
+    answers: "You answered about your calendar",
+    calOn: (n: string) => `"${n}" is planned around now`,
+    calOff: (n: string) => `"${n}" is no longer planned around`,
+    disconnected: "Your calendar was disconnected",
+  },
+  // HALO's own calendar
+  write: {
+    calendarName: "HALO",
+    due: (t: string) => `Due: ${t}`,
+    done: (t: string) => `✓ ${t}`,
+    description: "Planned by HALO. Move it in the HALO app: changes made here are put back.",
+  },
+} as const;
+
+/** Words HALO never uses (no guilt, no pressure). */
 export const BANNED = ["must", "should", "overdue", "failed", "behind", "lazy", "missed", "late again"];

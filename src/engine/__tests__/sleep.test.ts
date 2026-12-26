@@ -13,7 +13,7 @@ test("every bedtime and wake-up the app allows gives a valid day and plan", () =
     expect(b).toBe(atMinutes(mon, profile.sleep <= wake ? 1440 + profile.sleep : profile.sleep));   // up to bedtime, whenever that is
     expect(dayCapacity(mon, { profile, commitments: [], overrides: {} }).capacity).toBeGreaterThanOrEqual(0);
     const inp: PlanInput = { now: mon + MIN, profile, commitments: [], overrides: {}, sessions: [],
-      tasks: [{ id: "t", title: "t", source: "", deadline: atMinutes(mon, 3 * 1440), estimate: 120, effortSource: "words", type: "focus", priority: "normal", createdAt: mon, doneMin: 0 }] };
+      tasks: [{ id: "t", title: "t", source: "", deadline: atMinutes(mon, 3 * 1440), estimate: 120, effortSource: "words", type: "focus", createdAt: mon, doneMin: 0 }] };
     expect(problems(inp, planAll(inp, { keepExisting: false }).sessions)).toEqual([]);
   }
 });
@@ -23,7 +23,7 @@ test("every bedtime and wake-up the app allows gives a valid day and plan", () =
 const owl: Profile = { wake: 11 * 60 + 30, sleep: 150, workDays: [1, 2, 3, 4, 5], workStart: 14 * 60, workEnd: 20 * 60 + 15, dailyLimit: 240, restDays: [], reservePct: 0.2, chronotype: "evening", assumed: [] };
 const at = (d: number, h: number, m = 0) => atMinutes(addDays(mon, d), h * 60 + m);
 const input = (now: number, extra: Partial<PlanInput> = {}): PlanInput => ({ now, profile: owl, commitments: [], overrides: {}, sessions: [],
-  tasks: [{ id: "t", title: "t", source: "", deadline: at(3, 23, 59), estimate: 400, effortSource: "words", type: "focus", priority: "normal", createdAt: mon, doneMin: 0 }], ...extra });
+  tasks: [{ id: "t", title: "t", source: "", deadline: at(3, 23, 59), estimate: 400, effortSource: "words", type: "focus", createdAt: mon, doneMin: 0 }], ...extra });
 
 test("a day ends at bedtime: 1:00 is still the evening before, 2:30 is the new day", () => {
   expect(dayOf(at(1, 1), owl)).toBe(mon);

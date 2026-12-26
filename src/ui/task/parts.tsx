@@ -1,34 +1,23 @@
 import { router } from "expo-router";
 import { ArrowRight, Check, Flag, Play, Pin, PinOff, RotateCcw, SlidersHorizontal } from "lucide-react-native";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import * as copy from "../../copy";
-import { isActive } from "../../engine/planner";
-import { fmtDate, fmtDur, planDay, startOfDay, WD, WD_LONG, weekday } from "../../engine/time";
+import { corrected, isActive, marginSteps, ownShort } from "../../engine/planner";
+import { fmtDate, fmtDur, planDay, WD, WD_LONG, weekday } from "../../engine/time";
 import type { Session, Task } from "../../engine/types";
 import { usePlan } from "../../state/store";
 import { mix } from "../color";
-import { focusOf } from "../pulse";
-import { Sessions } from "../SessionPulse";
+import { feel } from "../feel";
+import { Pill } from "../kit";
+import { focusOf } from "../sessionStatus";
+import { Sessions } from "../SessionList";
+import { Button as Btn } from "../Button";
 import { useTheme } from "../ThemeProvider";
-import { TOUCH } from "../theme";
 import { columns, isDone, lenMin } from "./model";
 
-type IconT = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
-
-/** A button: filled, tonal or outlined. */
-export function Btn({ icon: Icon, children, onPress, kind = "fill", grow }: { icon?: IconT; children: string; onPress: () => void; kind?: "fill" | "tonal" | "outline"; grow?: boolean }) {
-  const { c } = useTheme();
-  const fg = kind === "fill" ? c.onPrimary : kind === "tonal" ? c.onPrimarySoft : c.ink;
-  const bg = kind === "fill" ? c.primary : kind === "tonal" ? c.primarySoft : "transparent";
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress}
-      style={({ pressed }) => [p.btn, { backgroundColor: bg, borderColor: kind === "outline" ? c.lineStrong : "transparent", opacity: pressed ? 0.8 : 1 }, grow && { flex: 1 }]}>
-      {Icon && <Icon size={18} color={fg} strokeWidth={2.2} />}
-      <Text style={[p.btnTxt, { color: fg }]}>{children}</Text>
-    </Pressable>
-  );
-}
+/** The app's one button, under the name the task page has always used. */
+export { Btn };
 
 export function Card({ children, soft }: { children: ReactNode; soft?: boolean }) {
   const { c } = useTheme();
@@ -65,7 +54,7 @@ export function PlanCard({ t, all, total, now, onDay, onEdit }: { t: Task; all: 
         <Text style={[p.hero, { color: c.ink2 }]}><Text style={[p.heroBig, { color: c.ink }]}>{fmtDur(done)}</Text> done</Text>
         <Text style={[p.strong, { color: c.ink2 }]}>{t.done ? "Finished" : `${fmtDur(Math.max(0, total - done))} to go`}</Text>
       </View>
-      <View accessible accessibilityLabel={`${fmtDur(done)} of ${fmtDur(total)} done`} style={[p.meter, { backgroundColor: c.surfaceSunk }]}>
+      <View accessible accessibilityLabel={`${fmtDur(done)} of ${fmtDur(total)} done`} style={[p.meter, { backgroundColor: c.flat ? c.line : c.surfaceSunk }]}>
         <View style={{ height: "100%", borderRadius: 99, width: `${(done / total) * 100}%`, backgroundColor: c.chartDone }} />
       </View>
       <View style={[p.rule, { borderTopColor: c.line }]}>
@@ -80,7 +69,7 @@ export function PlanCard({ t, all, total, now, onDay, onEdit }: { t: Task; all: 
             const h = (m: number) => Math.max(m ? 5 : 0, (m / max) * 84);
             return (
               <Pressable key={x.day} accessibilityRole="button" accessibilityState={{ selected: on }}
-                accessibilityLabel={`${WD_LONG[weekday(x.day)]} ${fmtDate(x.day)}: ${read(x)}${x.due ? ", due" : ""}`}
+                accessibilityLabel={`${WD_LONG[weekday(x.day)]} ${fmtDate(x.day)}: ${read(x)}${x.due && !t.open ? ", due" : ""}`}
                 onPress={() => { setSel(x.day); if (x.done + x.planned > 0) onDay(x.day); }}
                 style={[p.col, on && { backgroundColor: c.surfaceSunk }]}>
                 <View style={p.bars}>
@@ -92,7 +81,7 @@ export function PlanCard({ t, all, total, now, onDay, onEdit }: { t: Task; all: 
                   )}
                 </View>
                 <Text numberOfLines={1} style={[p.colName, { color: x.day === today ? c.primary : c.ink2 }]}>{x.day === today ? "Today" : WD[weekday(x.day)]}</Text>
-                {x.due ? <View style={p.due}><Flag size={10} color={c.accentStrong} /><Text style={[p.colDate, { color: c.ink }]}>Due</Text></View>
+                {x.due && !t.open ? <View style={p.due}><Flag size={10} color={c.accentStrong} /><Text style={[p.colDate, { color: c.ink }]}>Due</Text></View>
                   : <Text style={[p.colDate, { color: c.ink3 }]}>{new Date(x.day).getDate()}</Text>}
               </Pressable>
             );
@@ -106,34 +95,58 @@ export function PlanCard({ t, all, total, now, onDay, onEdit }: { t: Task; all: 
       </View>
       <View style={[p.rule, p.between, { borderTopColor: c.line, alignItems: "center" }]}>
         <Text style={[p.read, { color: c.ink2, flexShrink: 1 }]}>
-          {n ? <><Text style={[p.bold, { color: c.ink }]}>{n} session{n === 1 ? "" : "s"}</Text>{n > 1 ? `, ~${fmtDur(Math.round(total / n / 5) * 5)} each` : ""}</> : copy.taskPage.noSessions}
-          {"\n"}{t.urgent ? "Urgent" : `${t.priority[0].toUpperCase()}${t.priority.slice(1)} priority`}{t.sessions ? " · count set by you" : ""}
+          {n ? <><Text style={[p.bold, { color: c.ink }]}>{n} session{n === 1 ? "" : "s"}</Text>{n > 1 ? `, ~${fmtDur(Math.round(all.reduce((m, x) => m + lenMin(x), 0) / n / 5) * 5)} each` : ""}</> : copy.taskPage.noSessions}
+          {t.urgent || t.sessions ? `\n${[t.urgent ? copy.add.urgent : "", t.sessions ? "Count set by you" : ""].filter(Boolean).join(" · ")}` : ""}
         </Text>
-        {!t.done && <Btn kind="tonal" icon={SlidersHorizontal} onPress={onEdit}>Edit plan</Btn>}
+        {!t.done && <Btn kind="tonal" icon={SlidersHorizontal} onPress={onEdit}>{copy.taskPage.editTitle}</Btn>}
       </View>
     </Card>
   );
 }
 
-/** Why the plan is longer than the estimate (people underestimate big jobs: Buehler et al., 1994). */
-export function MarginCard({ t, total }: { t: Task; total: number }) {
+/**
+ * Why the plan is longer than the estimate (people underestimate big jobs: Buehler et al., 1994), and the place to
+ * keep less of that margin, or HALO's usual one again.
+ */
+export function MarginCard({ t, all, total }: { t: Task; all: Session[]; total: number }) {
   const { c } = useTheme();
-  const margin = Math.max(0, total - t.estimate);
-  if (!margin) return null;
+  const [change, setChange] = useState(false);
+  const margin = t.margin ?? Math.max(0, total - t.estimate);
+  const usual = Math.max(0, corrected({ ...t, margin: undefined }) - t.estimate);
+  if (!margin && !usual) return null;
   const why = t.estimate <= 60 ? copy.taskPage.whySmall : t.estimate <= 240 ? copy.taskPage.whyMedium : copy.taskPage.whyBig;
+  const planned = all.reduce((n, x) => n + (isActive(x) ? lenMin(x) : 0), 0);
+  const short = t.done || t.open || ownShort(t, all) > 0 ? 0 : total - t.doneMin - planned;   // at risk says it already
+  const steps = t.done ? [] : marginSteps(t);
   const pale = mix(c.chartPlan, c.surface, 0.6);
   return (
     <Card>
       <Text style={[p.h3, { color: c.ink }]}>Why {fmtDur(total)}?</Text>
       <View accessible accessibilityLabel={`Your estimate ${fmtDur(t.estimate)} plus ${fmtDur(margin)} margin`} style={p.seg}>
         <View style={{ flex: t.estimate, backgroundColor: c.chartPlan }} />
-        <View style={{ flex: margin, backgroundColor: pale, borderWidth: 1.5, borderStyle: "dashed", borderColor: c.chartPlan }} />
+        {margin > 0 && <View style={{ flex: margin, backgroundColor: pale, borderWidth: 1.5, borderStyle: "dashed", borderColor: c.chartPlan }} />}
       </View>
       <View style={p.keys}>
         <Key color={c.chartPlan}>Your estimate {fmtDur(t.estimate)}</Key>
-        <Key color={c.chartPlan} dashed>Margin {fmtDur(margin)}</Key>
+        {margin > 0 && <Key color={c.chartPlan} dashed>Margin {fmtDur(margin)}</Key>}
       </View>
-      <Text style={[p.read, { color: c.ink2, marginTop: 10 }]}>{why}{copy.taskPage.whyEnd}</Text>
+      <Text style={[p.read, { color: c.ink2, marginTop: 10 }]}>
+        {t.margin == null ? why + copy.taskPage.whyEnd : margin ? copy.taskPage.marginTrimmed(fmtDur(usual), fmtDur(margin)) : copy.taskPage.marginOut(fmtDur(usual))}
+        {short >= 15 ? ` ${copy.taskPage.marginShort(fmtDur(short))}` : ""}
+      </Text>
+      {steps.length > 0 && (change ? (
+        <View accessibilityRole="radiogroup" accessibilityLabel={copy.taskPage.howMuchMargin} style={[p.acts, { marginTop: 12 }]}>
+          {steps.map((m) => (
+            <Pill key={m} pressed={m === margin} onPress={() => { feel("light"); if (m !== margin) usePlan.getState().editTask(t.id, { margin: m === usual ? null : m }); }}>
+              {m === 0 ? copy.taskPage.marginNone : fmtDur(m)}
+            </Pill>
+          ))}
+        </View>
+      ) : (
+        <Pressable accessibilityRole="button" onPress={() => { feel("light"); setChange(true); }} hitSlop={6} style={[p.link, { alignSelf: "flex-start", marginTop: 4 }]}>
+          <Text style={[p.linkTxt, { color: c.primaryPress }]}>{copy.taskPage.changeMargin}</Text>
+        </Pressable>
+      ))}
     </Card>
   );
 }
@@ -149,9 +162,6 @@ export function DayStrip({ day, label, near, list, all, nextId, now, open, onOpe
   const [last, setLast] = useState<string | null>(null);
   const shown = list.findIndex((x) => x.id === (open ?? last));
   const [more, setMore] = useState(false);
-  const [whyNot, setWhyNot] = useState(false);
-  // "Why not Monday?": an earlier day that already holds another session of this task
-  const earlier = sel ? all.filter((x) => x.taskId === sel.taskId && x.id !== sel.id && isActive(x) && startOfDay(x.start) < startOfDay(sel.start)).sort((a, b) => b.start - a.start)[0] : undefined;
   const tag = (text: string, next?: boolean) => <View key={text} style={[p.tag, { backgroundColor: next ? c.accentSoft : c.surface }]}><Text style={[p.tagTxt, { color: next ? c.onAccentSoft : c.ink2 }]}>{text}</Text></View>;
   return (
     <Card>
@@ -171,17 +181,15 @@ export function DayStrip({ day, label, near, list, all, nextId, now, open, onOpe
           )}
           <Text style={[p.read, { color: c.ink }]}>{sel.reason}</Text>
           {more && sel.more.map((m) => <Text key={m} style={[p.read, { color: c.ink2 }]}>· {m}</Text>)}
-          {(sel.more.length > 0 || earlier) && (
+          {sel.more.length > 0 && (
             <View style={p.acts}>
-              {sel.more.length > 0 && <Pressable accessibilityRole="button" onPress={() => setMore(!more)} style={p.link}><Text style={[p.linkTxt, { color: c.primaryPress }]}>{more ? copy.move.less : copy.move.more}</Text></Pressable>}
-              {earlier && !whyNot && <Pressable accessibilityRole="button" onPress={() => setWhyNot(true)} style={p.link}><Text style={[p.linkTxt, { color: c.primaryPress }]}>{copy.move.whyNot(WD_LONG[weekday(earlier.start)])}</Text></Pressable>}
+              <Pressable accessibilityRole="button" onPress={() => setMore(!more)} style={p.link}><Text style={[p.linkTxt, { color: c.primaryPress }]}>{more ? copy.move.less : copy.move.more}</Text></Pressable>
             </View>
           )}
-          {earlier && whyNot && <Text style={[p.read, { color: c.ink2 }]}>{copy.move.whyNotAnswer(WD_LONG[weekday(earlier.start)])}</Text>}
           <View style={p.acts}>
-            {isDone(sel) && <Btn kind="outline" icon={RotateCcw} onPress={() => finishSession(sel.id, false)}>Mark as not done</Btn>}
+            {isDone(sel) && <Btn kind="outline" icon={RotateCcw} onPress={() => finishSession(sel.id, false)}>Not done yet</Btn>}
             {isActive(sel) && <Btn icon={Play} onPress={() => { usePlan.getState().startFocus(sel.id); router.push("/focus"); }}>{copy.focus.start}</Btn>}
-            {isActive(sel) && <Btn kind="outline" icon={Check} onPress={() => finishSession(sel.id, true)}>Done</Btn>}
+            {isActive(sel) && <Btn kind="outline" icon={Check} onPress={() => finishSession(sel.id, true)}>Session done</Btn>}
             {isActive(sel) && <Btn kind="outline" icon={ArrowRight} onPress={() => router.push({ pathname: "/move/[id]", params: { id: sel.id } })}>{copy.move.title.split(" ")[0]}</Btn>}
             {isActive(sel) && <Btn kind="outline" icon={sel.pinned ? PinOff : Pin} onPress={() => pinSession(sel.id, !sel.pinned)}>{sel.pinned ? "Unpin" : "Pin"}</Btn>}
           </View>
@@ -193,12 +201,10 @@ export function DayStrip({ day, label, near, list, all, nextId, now, open, onOpe
 
 const B = "PlusJakartaSans_700Bold", X = "PlusJakartaSans_800ExtraBold", M = "PlusJakartaSans_500Medium", S = "PlusJakartaSans_600SemiBold";
 export const p = StyleSheet.create({
-  btn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: TOUCH, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1.5 },
-  btnTxt: { fontSize: 14.5, fontFamily: B },
   card: { padding: 16, borderRadius: 20 },
   shadow: { shadowColor: "#0E2A2E", shadowOpacity: 0.07, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   between: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 8 },
-  hero: { fontSize: 15, fontFamily: S }, heroBig: { fontSize: 26, fontFamily: X }, strong: { fontSize: 14, fontFamily: B }, bold: { fontFamily: X },
+  hero: { fontSize: 15, fontFamily: S }, heroBig: { fontSize: 28, fontFamily: X }, strong: { fontSize: 13.5, fontFamily: B }, bold: { fontFamily: X },
   meter: { height: 10, marginTop: 10, borderRadius: 99, overflow: "hidden" },
   rule: { marginTop: 16, paddingTop: 14, borderTopWidth: 1 },
   read: { fontSize: 13.5, lineHeight: 20, fontFamily: M },
@@ -214,5 +220,5 @@ export const p = StyleSheet.create({
   panel: { gap: 10, marginTop: 12, padding: 14, borderRadius: 16, borderWidth: 1 },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 }, tag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 }, tagTxt: { fontSize: 12, fontFamily: B },
   acts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  link: { minHeight: 36, justifyContent: "center" }, linkTxt: { fontSize: 14, fontFamily: B },
+  link: { minHeight: 36, justifyContent: "center" }, linkTxt: { fontSize: 13.5, fontFamily: B },
 });

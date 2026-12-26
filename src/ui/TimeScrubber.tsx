@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { ChevronDown } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -8,10 +8,12 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
-import { fmtClock, fmtDur, fmtEnd, isClock12 } from "../engine/time";
+import { fmtClock, fmtDur, fmtEnd, fmtShort, isClock12 } from "../engine/time";
 import { feel } from "./feel";
 import { DAY, digitsOf, landing, nearestTurn, PX, tickPath, wrapDay } from "./scrub";
 import { useTheme } from "./ThemeProvider";
+import { TimeInput } from "./TimeInput";
+import { allowed, type How } from "./timeText";
 import { radius } from "./theme";
 
 /*
@@ -42,8 +44,9 @@ function Digit({ value, hideZero, gone, color }: { value: SharedValue<number>; h
  * Minutes of the day in, minutes of the day out (on release). `settle` may correct a landing, e.g. to a time that is allowed.
  * With `max`, it measures a length of time instead: 0 to max minutes, read as hours and minutes, no wrapping at midnight.
  */
-export function TimeScrubber({ label, value: given, onChange: report, settle, step = 15, ground, max, percent, compact }: {
+export function TimeScrubber({ label, value: given, onChange: report, onMove, settle, step = 15, ground, max, percent, compact }: {
   label: string; value: number; onChange: (m: number) => void; settle?: (m: number) => number; step?: number; ground?: string; max?: number;
+  /** each step a finger drags it over, before it lets go */ onMove?: (m: number) => void;
   /** 0–100 %, in 5 % steps (inside, 1 % is 3 units, so the ruler's 15-unit steps and 60-unit labels fit) */ percent?: boolean;
   /** the ruler only: the value is shown by the caller */ compact?: boolean;
 }) {
@@ -59,15 +62,17 @@ export function TimeScrubber({ label, value: given, onChange: report, settle, st
   const pos = useSharedValue(value);
   const from = useSharedValue(value);
   const touched = useSharedValue(false);
+  const dragged = useSharedValue(false);
   const lastMove = useSharedValue(0);
   const target = useRef(value);
+  const [landed, setLanded] = useState(0);
 
-  // the time changed from outside (or a landing was corrected): go there by the shortest way round
+  // the time changed from outside, or a landing was corrected or refused: go there by the shortest way round
   useEffect(() => {
     if (span ? target.current === value : wrapDay(target.current) === wrapDay(value)) return;
     target.current = span ? value : nearestTurn(target.current, value);
     pos.value = withSpring(target.current, SPRING);
-  }, [value, pos]);
+  }, [value, pos, landed, span]);
 
   const land = (to0: number) => {
     const to = span ? Math.min(hi, Math.max(0, to0)) : to0;
@@ -77,6 +82,7 @@ export function TimeScrubber({ label, value: given, onChange: report, settle, st
     target.current = to;
     if (ok !== m) { target.current = span ? ok : nearestTurn(to, ok); pos.value = withSpring(target.current, SPRING); }
     onChange(ok);
+    setLanded((n) => n + 1);
   };
   const bump = (dir: 1 | -1) => {
     const to = (dir > 0 ? Math.floor(target.current / step) + 1 : Math.ceil(target.current / step) - 1) * step;
@@ -87,7 +93,7 @@ export function TimeScrubber({ label, value: given, onChange: report, settle, st
   const pan = usePanGesture({
     activeOffsetX: [-6, 6],
     failOffsetY: [-12, 12],   // scrolling the page past it is never caught
-    onActivate: () => { "worklet"; cancelAnimation(pos); from.value = pos.value; touched.value = true; },
+    onActivate: () => { "worklet"; cancelAnimation(pos); from.value = pos.value; touched.value = true; dragged.value = true; },
     // left is later: the ruler moves under a fixed mark
     onUpdate: (e) => {
       "worklet";
@@ -98,6 +104,7 @@ export function TimeScrubber({ label, value: given, onChange: report, settle, st
     },
     onDeactivate: (e) => {
       "worklet";
+      dragged.value = false;
       // a hand that stopped before letting go threw nothing
       const v = Date.now() - lastMove.value > 80 ? 0 : -e.velocityX / PX;
       const to0 = landing(pos.value, v, step);
@@ -120,8 +127,9 @@ export function TimeScrubber({ label, value: given, onChange: report, settle, st
   const gesture = useCompetingGestures(pan, tap);
 
   // a light tick for every step crossed, a firmer one on the hour; only when a hand moved it
+  const crossed = (k: number, held: boolean) => { feel((k * step) % 60 === 0 ? "hour" : "tick"); if (held) onMove?.(span ? k * step : wrapDay(k * step)); };
   useAnimatedReaction(() => Math.round(pos.value / step), (k, prev) => {
-    if (prev !== null && k !== prev && touched.value) scheduleOnRN(feel, (k * step) % 60 === 0 ? "hour" : "tick");
+    if (prev !== null && k !== prev && touched.value) scheduleOnRN(crossed, k, dragged.value);
   });
 
   const shown = useDerivedValue(() => (span ? Math.min(hi, Math.max(0, pos.value)) : pos.value));
@@ -174,7 +182,7 @@ export function TimeScrubber({ label, value: given, onChange: report, settle, st
               <Animated.View style={[s.strip, strip]}>
                 {(span ? Array.from({ length: Math.floor(hi / 60) + 1 }, (_, i) => i) : Array.from({ length: 33 }, (_, i) => i - 4)).map((h) => (
                   <Text key={h} maxFontSizeMultiplier={1} numberOfLines={1} style={[s.hour, { color: c.ink2, left: h * 60 * PX - 30 }]}>
-                    {percent ? `${h * 20}%` : span ? `${h} h` : h12 ? fmtClock(wrapDay(h * 60)).replace(":00", "") : fmtClock(wrapDay(h * 60))}
+                    {percent ? `${h * 20}%` : span ? `${h} h` : fmtShort(wrapDay(h * 60))}
                   </Text>
                 ))}
               </Animated.View>
@@ -189,20 +197,28 @@ export function TimeScrubber({ label, value: given, onChange: report, settle, st
   );
 }
 
-/** A row with a time on it; tapping it opens the scrubber underneath. */
+/** A row with a time in a box, to type; tapping the rest of the row opens the scrubber underneath. */
 export function TimeField({ label, value, open, onOpen, onChange, settle, ground, plain }: {
-  label: string; value: number; open: boolean; onOpen: () => void; onChange: (m: number) => void; settle?: (m: number) => number; ground?: string; /** no card of its own (inside a settings card) */ plain?: boolean;
+  label: string; value: number; open: boolean; onOpen: () => void; ground?: string; /** no card of its own (inside a settings card) */ plain?: boolean;
+  /** typed in the box, to the minute, or dragged on the ruler, in quarters */ onChange: (m: number, how: How) => void; settle?: (m: number) => number;
 }) {
   const { c } = useTheme();
+  const id = useId();
   const bg = ground ?? c.surface;
+  const toggle = () => { feel("light"); onOpen(); };
   return (
     <View style={[s.field, !plain && { backgroundColor: bg, borderColor: c.line, borderWidth: 1, paddingHorizontal: 16 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${fmtEnd(value)}`} accessibilityState={{ expanded: open }} onPress={() => { feel("light"); onOpen(); }} style={s.fieldRow}>
-        <Text style={[s.fieldTxt, { color: c.ink }]}>{label}</Text>
-        <Text style={[s.fieldTime, { color: open ? c.ink3 : c.ink }]}>{fmtEnd(value)}</Text>
-        <ChevronDown size={18} color={c.ink3} style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }} />
-      </Pressable>
-      {open && <View style={{ paddingBottom: 12 }}><TimeScrubber label={label} value={value} onChange={onChange} settle={settle} ground={bg} /></View>}
+      <View style={s.fieldRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${fmtEnd(value)}`} accessibilityState={{ expanded: open }} onPress={toggle} style={s.fieldName}>
+          <Text nativeID={id} style={[s.fieldTxt, { color: c.ink }]}>{label}</Text>
+        </Pressable>
+        <TimeInput label={label} labelId={id} value={value} onTime={(m, how) => onChange(settle ? allowed(m, settle) : m, how)} />
+        {/* the same button as the label, for a finger only */}
+        <Pressable accessible={false} focusable={false} importantForAccessibility="no-hide-descendants" onPress={toggle} style={s.fieldArrow}>
+          <ChevronDown size={18} color={c.ink3} style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }} />
+        </Pressable>
+      </View>
+      {open && <View style={{ paddingBottom: 12 }}><TimeScrubber label={label} value={value} onChange={(m) => onChange(m, "dragged")} settle={settle} ground={bg} /></View>}
     </View>
   );
 }
@@ -214,9 +230,9 @@ const s = StyleSheet.create({
   num: { width: 19, height: CELL, lineHeight: CELL, textAlign: "center", fontSize: 30, fontFamily: X, includeFontPadding: false, fontVariant: ["tabular-nums"] },
   colon: { height: CELL, lineHeight: CELL - 4, fontSize: 30, fontFamily: X, includeFontPadding: false },
   mer: { width: 30, height: 18, marginLeft: 8, marginTop: 8 },
-  merTxt: { fontSize: 14, lineHeight: 18, fontFamily: "PlusJakartaSans_700Bold" },
+  merTxt: { fontSize: 13.5, lineHeight: 17, fontFamily: "PlusJakartaSans_700Bold" },
   merPm: { position: "absolute", left: 0, top: 0 },
-  unit: { marginLeft: 6, marginTop: 8, fontSize: 14, lineHeight: 18, fontFamily: "PlusJakartaSans_700Bold" },
+  unit: { marginLeft: 6, marginTop: 8, fontSize: 13.5, lineHeight: 17, fontFamily: "PlusJakartaSans_700Bold" },
   fadeY: { position: "absolute", left: 0, right: 0, height: 10 },
   ruler: { height: 58, marginTop: 8, overflow: "hidden" },
   strip: { position: "absolute", left: 0, top: 37, width: (DAY / 60) * 60 * PX, height: 18 },
@@ -224,7 +240,8 @@ const s = StyleSheet.create({
   fadeX: { position: "absolute", top: 0, bottom: 0 },
   mark: { position: "absolute", top: 2, width: 3, height: 34, borderRadius: 2 },
   field: { borderRadius: radius.lg },
-  fieldRow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 56 },
-  fieldTxt: { flex: 1, fontSize: 15.5, lineHeight: 21, fontFamily: "PlusJakartaSans_700Bold" },
-  fieldTime: { fontSize: 16, lineHeight: 21, fontFamily: X, fontVariant: ["tabular-nums"] },
+  fieldRow: { flexDirection: "row", alignItems: "center", minHeight: 56 },
+  fieldName: { flex: 1, minHeight: 56, justifyContent: "center", paddingRight: 8 },
+  fieldTxt: { fontSize: 15, lineHeight: 20, fontFamily: "PlusJakartaSans_700Bold" },
+  fieldArrow: { width: 40, height: 56, alignItems: "flex-end", justifyContent: "center" },
 });

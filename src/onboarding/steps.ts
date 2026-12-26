@@ -1,4 +1,5 @@
 /* The steps of the first run, and the rules for moving between them. Pure, so they are easy to test. */
+import { MAX_SLEEP, MIN_SLEEP } from "../engine/dayClash";
 
 export const STEPS = ["hello", "task", "preview", "q1", "q2", "q3", "reminders", "done"] as const;
 export type Step = (typeof STEPS)[number];
@@ -21,7 +22,6 @@ export function previousStep(step: Step, hasTasks: boolean): Step | null {
 }
 
 const DAY = 1440;
-const MIN_SLEEP = 3 * 60, MAX_SLEEP = 14 * 60;
 
 /** The nearest bedtime or wake-up to v that leaves a night of 3 to 14 hours. */
 export function fixSleep(now: { sleep: number; wake: number }, which: "sleep" | "wake", v: number): number {
@@ -35,7 +35,3 @@ export function fixSleep(now: { sleep: number; wake: number }, which: "sleep" | 
   }
   return now[which];
 }
-
-/** Work times: 5:00–14:00 to 11:00–22:00, and at least an hour long. */
-export const fixWorkStart = (v: number, end: number) => Math.min(Math.max(5 * 60, v), 14 * 60, end - 60);
-export const fixWorkEnd = (v: number, start: number) => Math.max(Math.min(22 * 60, v), 11 * 60, start + 60);

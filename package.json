@@ -1,22 +1,20 @@
 {
   "name": "halo",
-  "version": "1.0.0",
-  "main": "expo-router/entry",
+  "version": "1.1.0",
+  "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@expo/ui": "~58.0.30",
-    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-google-signin/google-signin": "^17.0.0",
     "drizzle-orm": "^0.45.4",
     "expo": "~58.1.0",
     "expo-audio": "~58.0.12",
     "expo-build-properties": "~58.0.12",
     "expo-constants": "~58.0.16",
     "expo-dev-client": "~58.0.22",
-    "expo-device": "~58.0.5",
     "expo-file-system": "~58.0.15",
     "expo-font": "~58.0.12",
     "expo-glass-effect": "~58.0.6",
-    "expo-image": "~58.0.19",
     "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.17",
     "expo-notifications": "~58.1.10",
@@ -27,7 +25,7 @@
     "expo-status-bar": "~58.0.5",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
-    "expo-web-browser": "~58.1.0",
+    "expo-updates": "~58.0.23",
     "llama.rn": "0.12.9",
     "lucide-react-native": "^1.84.0",
     "react": "19.3.0",
@@ -61,24 +59,8 @@
     "web": "expo start --web",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "eslint . --max-warnings 0",
+    "demo": "node scripts/demo.js"
   },
-  "private": true,
-  "jest": {
-    "preset": "jest-expo",
-    "testPathIgnorePatterns": [
-      "/node_modules/",
-      "/e2e/"
-    ],
-    "transformIgnorePatterns": [
-      "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|lucide-react-native)"
-    ],
-    "moduleNameMapper": {
-      "^lucide-react-native$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js"
-    },
-    "resolver": "react-native-reanimated/jest/resolver",
-    "setupFiles": [
-      "<rootDir>/jest.setup.js"
-    ]
-  }
+  "private": true
 }
