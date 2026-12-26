@@ -47,6 +47,7 @@ import { TimeField } from "./TimeScrubber";
 import { endAt, startAt } from "./timeText";
 import { VoiceWave } from "./VoiceWave";
 import { radius, space, TOUCH, type } from "./theme";
+import { typingColors, wordTint } from "./typing";
 
 /** Times of day to tap for a reminder. */
 const HOURS = [9, 12, 15, 18, 21];
@@ -369,10 +370,10 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
                 onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
                 placeholder={firstRun ? copy.addAsk.typeHere : copy.addAsk.typeOrSay} placeholderTextColor={c.ink3}
                 accessibilityLabel={copy.addAsk.what}
-                selectionColor={c.primary}
+                {...typingColors(c)}
                 style={[s.input, { color: c.ink }, grey != null && room > 74 && { minHeight: room }, Platform.OS === "web" && ({ outlineStyle: "none" } as object)]}
               >
-                {native ? <Marked text={text} hl={p?.highlights ?? []} color={c.ink} mark={{ bg: c.primarySoft, fg: c.onPrimarySoft }} /> : undefined}
+                {native ? <Marked text={text} hl={p?.highlights ?? []} color={c.ink} mark={{ bg: wordTint(c), fg: c.onPrimarySoft }} /> : undefined}
               </TextInput>
               {grey != null && (
                 <GreyWords key={(text + grey).toLowerCase()} words={grey} style={s.input} pull={swipe.pull} onTake={takeGrey} onHeight={setRoom}

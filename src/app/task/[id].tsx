@@ -26,6 +26,7 @@ import { Btn, Card, DayStrip, MarginCard, p, PlanCard } from "../../ui/task/part
 import { taskStatus } from "../../ui/TaskCard";
 import { useTheme } from "../../ui/ThemeProvider";
 import { TOUCH } from "../../ui/theme";
+import { typingColors } from "../../ui/typing";
 import { typeLabel } from "../../ui/today/model";
 
 /** The task's name. Only the pen starts renaming, so a stray tap on the title does nothing. */
@@ -44,7 +45,7 @@ function Title({ t }: { t: Task }) {
     return (
       <View style={s.titleRow}>
         <TextInput autoFocus selectTextOnFocus multiline submitBehavior="blurAndSubmit" defaultValue={t.title} onChangeText={(v) => { name.current = v; }} onBlur={close} returnKeyType="done"
-          accessibilityLabel={copy.taskPage.name} selectionColor={c.primary} style={[s.titleInput, { color: c.ink, borderColor: c.primary, backgroundColor: c.surface }]} />
+          accessibilityLabel={copy.taskPage.name} {...typingColors(c)} style={[s.titleInput, { color: c.ink, borderColor: c.primary, backgroundColor: c.surface }]} />
         <Pressable accessibilityRole="button" accessibilityLabel={copy.taskPage.save} onPress={close} style={s.pen}><Check size={22} color={c.primary} strokeWidth={2.6} /></Pressable>
       </View>
     );

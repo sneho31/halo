@@ -17,6 +17,7 @@ import { Pill } from "../../ui/kit";
 import { PickBoxes } from "../../ui/pick/PickBoxes";
 import { useTheme } from "../../ui/ThemeProvider";
 import { space, TOUCH } from "../../ui/theme";
+import { typingColors } from "../../ui/typing";
 
 /** One reminder: its name, its day and time, and how long before it rings. A change counts at once, as on a task. */
 export default function ReminderSheet() {
@@ -60,7 +61,7 @@ function Edit({ r }: { r: Mine }) {
     <KeyboardScroll contentContainerStyle={s.wrap}>
       <Text style={[s.label, { color: c.ink2 }]}>{copy.mine.name}</Text>
       <TextInput ref={input} multiline submitBehavior="blurAndSubmit" returnKeyType="done" defaultValue={r.title} onChangeText={(t) => { name.current = t; }}
-        onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); saveName(); }} accessibilityLabel={copy.mine.name} selectionColor={c.primary}
+        onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); saveName(); }} accessibilityLabel={copy.mine.name} {...typingColors(c)}
         style={[s.name, { color: c.ink, borderColor: focused ? c.primary : c.lineStrong, backgroundColor: c.surface }, Platform.OS === "web" && ({ outlineStyle: "none" } as object)]} />
       <PickBoxes day={day} min={min} now={now} dayLabel={copy.mine.day} timeLabel={copy.mine.time} refuse={(m) => (atMinutes(day, m) <= now ? copy.taskPage.timePast : null)}
         onDay={(d, m) => move(d, m ?? min)} onTime={(m) => move(day, m)} />

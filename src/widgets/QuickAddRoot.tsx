@@ -24,6 +24,7 @@ import { ringsAt, usualLead } from "../state/mine";
 import { usePlan } from "../state/store";
 import { mineSnapshot, restoreSnapshot, takeSnapshot, type Snapshot } from "../state/taskActions";
 import { feel } from "../ui/feel";
+import { typingColors } from "../ui/typing";
 import { ThemeProvider, useTheme } from "../ui/ThemeProvider";
 import { useWidgets } from "./useWidgets";
 
@@ -178,7 +179,7 @@ function Sheet({ voice }: { voice: boolean }) {
             </View>
             <TextInput
               autoFocus multiline value={text} onChangeText={setText}
-              placeholder={copy.add.placeholder} placeholderTextColor={c.ink3} selectionColor={c.primary}
+              placeholder={copy.add.placeholder} placeholderTextColor={c.ink3} {...typingColors(c)}
               accessibilityLabel={W.sheetTitle} onSubmitEditing={() => submit(text)} blurOnSubmit returnKeyType="done"
               style={[s.field, { color: c.ink, borderColor: c.primary, fontFamily: F.m }]}
             />
