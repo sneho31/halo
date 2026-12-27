@@ -5,6 +5,7 @@ These tests use HALO like a person would: open it, type a sentence, press the bu
 | Folder | Tool | What it tests |
 |---|---|---|
 | `web/` | [Selenium](https://www.selenium.dev/) | The web version, in Chrome. 14 tests, also run by CI |
+| `android/` | [Appium](https://appium.io/) | The Android app, on an emulator. 7 tests, run by hand before a release |
 
 ## Run the browser tests
 
@@ -24,6 +25,24 @@ The first step builds the web version, which takes a minute or two. The result i
 | `HALO_URL=https://…` | Tests a site that is already online |
 
 One test: `npm run e2e -- -k check_in`
+
+## Run the Android tests
+
+> **The tests delete HALO's data before each test.** They refuse to run on a real phone, where someone's own tasks may be.
+
+You need Android Studio's SDK with an emulator, Java 17, and `ANDROID_HOME` and `JAVA_HOME` set.
+
+1. Install Appium once: `npm install -g appium@4.1.0`, then `appium driver install uiautomator2@10.12.4`.
+2. Get the APK from the [releases](https://github.com/sneho31/halo/releases). It only has code for phones (arm64), so on a PC make a copy for the emulator: `python e2e/android/emulator_copy.py HALO-1.2.0.apk halo-emulator.apk`.
+3. Start the emulator, and `appium` in its own terminal.
+4. Run the tests:
+
+```bash
+HALO_APK=halo-emulator.apk npm run e2e:android                  # Git Bash, macOS, Linux
+$env:HALO_APK = "halo-emulator.apk"; npm run e2e:android        # PowerShell
+```
+
+`HALO_EMULATOR` picks an emulator other than `emulator-5554`. HALO starts slowly on a PC because the emulator translates its code, so a run takes about 10 minutes on a laptop. The result is `e2e/results/android.html`.
 
 ## Test cases in the browser
 
@@ -45,6 +64,20 @@ Every test starts with an empty HALO in a new browser profile. The clock is set 
 | W12 | Finishes the check-in in the evening | The check-in card goes away |
 | W13 | Closes HALO and opens it again | The task is still there |
 | W14 | Picks another theme and opens HALO again | The theme is remembered |
+
+## Test cases on Android
+
+The emulator runs on the real date, so the task is always due 6 days from today.
+
+| Case | What the user does | What should happen |
+|---|---|---|
+| A01 | Adds a first task, wants reminders and presses Allow in Android's question | The task is planned and reminders are on |
+| A02 | Types a sentence with a date and a length | Name, date and length are filled in |
+| A03 | Marks a task done, then opens it again | The counts go from 1 open to 1 done, and back |
+| A04 | Closes HALO completely and opens it again | The task is still there |
+| A05 | Opens a task and presses Android's Back | The task list, still in HALO |
+| A06 | Starts the focus timer, goes to the home screen and presses Pause in the notification | The timer is in the notification, and HALO opens with it paused |
+| A07 | Deletes a task | It is gone from Tasks |
 
 ## What is still checked by hand
 

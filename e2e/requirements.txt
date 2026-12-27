@@ -1,3 +1,4 @@
 selenium==4.55.0
+Appium-Python-Client==6.8.0
 pytest==9.2.0
 pytest-html==4.2.0

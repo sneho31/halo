@@ -59,6 +59,7 @@
     "web": "expo start --web",
     "test": "jest",
     "e2e": "python -m pytest e2e/web -c e2e/pytest.ini --html=e2e/results/web.html",
+    "e2e:android": "python -m pytest e2e/android -c e2e/pytest.ini --html=e2e/results/android.html",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "demo": "node scripts/demo.js"
