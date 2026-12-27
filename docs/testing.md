@@ -23,6 +23,15 @@ CI runs the typecheck, ESLint and every test on each pull request and on `main` 
 | **Pure screen logic** | `src/ui/__tests__/`, `src/ui/today/__tests__/` | Layout maths (session strips, the time dial) and what Today shows. |
 | **App text** | `src/copy/__tests__/` | No banned words (must, should, overdue, failed…) anywhere in the app text. |
 
+## The whole app (Selenium)
+
+`e2e/` uses HALO the way a person does: open it, type a sentence, press the buttons, read the result. Selenium drives the web version in Chrome. The test cases, and how to run them, are in [e2e/README.md](../e2e/README.md).
+
+```bash
+pip install -r e2e/requirements.txt
+npm run e2e            # in the browser, also run by CI
+```
+
 ## Writing a test
 
 - **Name it by behaviour**, in plain words: `"a late sleeper's day has not ended at 1:00"`, not `"test dayOf 2"`.
