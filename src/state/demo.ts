@@ -4,7 +4,7 @@
   task), so every screen has something to show. Used for screenshots and the live demo.
 */
 import { parseTask } from "../ai/ruleParser";
-import { listSessions, listTasks, savePlan, saveTask } from "../db/repo";
+import { listSessions, listTasks, savePlan, saveTask, setMeta } from "../db/repo";
 import type { HaloDb } from "../db/types";
 import { addDays, atMinutes, MIN, startOfDay } from "../engine/time";
 import type { Session, Task } from "../engine/types";
@@ -65,4 +65,5 @@ export function seedDemo(db: HaloDb, now: number): void {
   // an hour of the proposal was done yesterday, so only the rest is planned
   seedLines(db, now, DEMO_LINES, (t) => (t.title === "Client proposal" ? { ...t, doneMin: 60 } : t));
   history(db, now);
+  setMeta(db, "demoData", "1");   // made-up data is never backed up
 }

@@ -45,6 +45,8 @@ flowchart TD
 | `src/state/` | The Zustand store (`store.ts`) and the actions behind it (`service.ts`): add, move, check in, re-plan, undo |
 | `src/ai/` | Rule parser, on-phone model, merging the two, voice, plan commands |
 | `src/engine/` | Planning, repair, making room, options when a task doesn't fit, focus rounds |
+| `src/backup/` | Backup to the user's Google Drive, and restoring it |
+| `src/google/` | Google sign-in, shared by the calendar and the backup |
 | `src/calendar/` | Google sign-in and API, which events count as busy, HALO's own calendar |
 | `src/db/` | Schema, numbered migrations, and the only code that reads and writes the database |
 | `src/widgets/` | The add sheet that opens from the widget, and keeping the widgets up to date |

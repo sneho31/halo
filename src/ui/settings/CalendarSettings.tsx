@@ -17,7 +17,7 @@ import { useTheme } from "../ThemeProvider";
 import { radius } from "../theme";
 
 /** The real time, every half minute (the demo clock can run ahead; sync times are real). */
-function useRealNow(): number {
+export function useRealNow(): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(id); }, []);
   return now;

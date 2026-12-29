@@ -10,6 +10,7 @@ import { readBook, timedCount } from "../../state/calibration";
 import { getDb } from "../../db/client";
 import { usePlan } from "../../state/store";
 import { AiSettings } from "../AiSettings";
+import { BackupSettings } from "./BackupSettings";
 import { CalendarSettings } from "./CalendarSettings";
 import { contrast, mix } from "../color";
 import { bookings, clashesOn, daysOn, fixFor, freeOn, isWholeDay, laterNight, lineOf, MAX_SLEEP, MIN_SLEEP, occupancy, on, overlapOn, partOn, targetsOf, upcoming, type Booking, type Clash } from "../../engine/dayClash";
@@ -437,6 +438,7 @@ export const SECTIONS = {
   calendar: { title: copy.calendar.section, Body: CalendarSettings },
   reminders: { title: copy.remind.section, Body: Reminders },
   focus: { title: copy.focus.settingsTitle, Body: Focus },
+  backup: { title: copy.backup.section, Body: BackupSettings },
   halo: { title: "HALO", Body: HaloSettings },
   look: { title: copy.you.lookTitle, Body: Look },
 } as const;

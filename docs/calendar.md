@@ -12,7 +12,8 @@ Event titles stay on the phone. They are never sent to the on-phone AI or anywhe
 
 | File | What it does |
 |---|---|
-| `src/calendar/google.ts` | Google sign-in and the Calendar REST API (v3). Retries, token refresh, error codes |
+| `src/calendar/google.ts` | The Calendar REST API (v3) |
+| `src/google/auth.ts` | Google sign-in, shared with the [backup](backup.md). Retries, token refresh, error codes |
 | `src/calendar/demo.ts` | A demo calendar with made-up events. Used in the web preview and from the demo tools |
 | `src/calendar/normalize.ts` | Google's events → HALO's `CalEvent` (drops cancelled and declined events, handles all-day and overnight ones) |
 | `src/calendar/rules.ts` | Which events are busy, which are unclear, events → planner blocks |
@@ -31,7 +32,7 @@ Edge cases it handles: no connection (keeps using what it read last), access tak
 The app reads the calendar with the user's own Google account. Google has to know the app first:
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Google Calendar API**.
-2. **OAuth consent screen**: External, in **Testing** mode. Add the scopes `calendar.readonly` and `calendar.app.created`, and add each tester's Gmail address as a **test user** (up to 100). Testing mode needs no Google review.
+2. **OAuth consent screen**: External. Add the scopes `calendar.readonly` and `calendar.app.created`. In **Testing** mode, add each tester's Gmail address as a **test user** (up to 100); their permission ends after 7 days. For the backup the app has to be **In production**, see [backup.md](backup.md#setting-it-up-once-per-project).
 3. **Credentials → Create OAuth client ID → Android**: package name `com.sneho31.halo`, and the **SHA-1** of the signing key. Get it with `eas credentials` (Android → the build profile → Keystore). Development, preview and production builds use the same EAS keystore unless set up otherwise; if a build is signed with a different key, add its SHA-1 as another Android client.
 4. Optional: a **Web application** client ID, only needed if we later want an ID token for a server. Put it in an EAS environment variable `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, not in the code.
 5. Make a **new development build** (`eas build --profile development --platform android`): the sign-in library has native code, so older builds can't use it. In an older build, Connect says sign-in isn't set up yet, and the demo calendar still works.

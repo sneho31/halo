@@ -4,7 +4,7 @@ These tests use HALO like a person would: open it, type a sentence, press the bu
 
 | Folder | Tool | What it tests |
 |---|---|---|
-| `web/` | [Selenium](https://www.selenium.dev/) | The web version, in Chrome. 14 tests, also run by CI |
+| `web/` | [Selenium](https://www.selenium.dev/) | The web version, in Chrome. 15 tests, also run by CI |
 | `android/` | [Appium](https://appium.io/) | The Android app, on an emulator. 7 tests, run by hand before a release |
 
 ## Run the browser tests
@@ -64,6 +64,7 @@ Every test starts with an empty HALO in a new browser profile. The clock is set 
 | W12 | Finishes the check-in in the evening | The check-in card goes away |
 | W13 | Closes HALO and opens it again | The task is still there |
 | W14 | Picks another theme and opens HALO again | The theme is remembered |
+| W15 | Turns on backup, then opens HALO on a new phone and chooses "I've used HALO before" | The plan is found and restored |
 
 ## Test cases on Android
 

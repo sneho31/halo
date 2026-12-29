@@ -15,7 +15,8 @@ Useful to include: the HALO version (You, at the bottom), the Android version, w
 HALO has no server, so the sensitive parts are on the phone and in the build:
 
 - the database with tasks and calendar events
-- the Google Calendar connection and its access token
+- the Google connection (calendar and backup) and its access token
+- backups in the user's Google Drive: what is written there, and what a restore accepts
 - links into the app (`halo://`), and the buttons on widgets and notifications
 - the download of the on-phone AI model, which is pinned to one revision; the background download also checks its SHA-256
 - app updates delivered through Expo

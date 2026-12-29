@@ -8,7 +8,7 @@ import { useTheme } from "../ThemeProvider";
  * settings screen. The HALO tile takes the theme colour and shows him. Glyphs: Solar icon set ("Bold" style) by 480 Design,
  * CC BY 4.0, taken from the react-native-solar-icons package (MIT).
  */
-export type SettingKind = "day" | "fixed" | "calendar" | "plans" | "remind" | "focus" | "halo" | "ai" | "look" | "app";
+export type SettingKind = "day" | "fixed" | "calendar" | "plans" | "remind" | "focus" | "halo" | "ai" | "look" | "backup" | "app";
 
 const TILE: Record<Exclude<SettingKind, "halo">, string> = {
   day: "#5A62B5",    // night indigo
@@ -19,6 +19,7 @@ const TILE: Record<Exclude<SettingKind, "halo">, string> = {
   focus: "#3E9A78",  // green
   ai: "#8A6CC4",     // violet
   look: "#C7608E",   // rose
+  backup: "#3C93A6", // sea blue
   app: "#5F7C88",    // slate: the app itself, not a setting
 };
 
@@ -55,6 +56,10 @@ const GLYPH: Record<Exclude<SettingKind, "halo">, Part[]> = {
   // a phone with a down arrow: the app's version and its updates (drawn for HALO in the same bold style)
   app: [
     { eo: true, d: "M9 2h6a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3m2.25 5v5.19l-1.72-1.72-1.06 1.06L12 15.06l3.53-3.53-1.06-1.06-1.72 1.72V7zm-.75 11.5v1.5h3v-1.5z" },
+  ],
+  // a cloud with an up arrow (drawn for HALO in the same bold style)
+  backup: [
+    { eo: true, d: "M7 20a5 5 0 0 1-.93-9.914A6.5 6.5 0 0 1 18.6 9.7 5.2 5.2 0 0 1 17.8 20zM11.25 17h1.5v-3.69l1.47 1.47 1.06-1.06L12 10.44l-3.28 3.28 1.06 1.06 1.47-1.47z" },
   ],
   look: [
     { eo: true, d: "M10.847 21.934C5.867 21.362 2 17.133 2 12 2 6.477 6.477 2 12 2s10 4.477 10 10c0 5.157-3.283 4.733-6.086 4.37-1.618-.209-3.075-.397-3.652.518-.395.626.032 1.406.555 1.929a1.673 1.673 0 0 1 0 2.366c-.523.523-1.235.836-1.97.751M11.085 7a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M6.5 13a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3m11 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3m-3-4.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3" },
