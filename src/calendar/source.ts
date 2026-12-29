@@ -4,7 +4,7 @@
 */
 import type { GCalendar, GEvent } from "./normalize";
 
-/** Why a calendar call did not work, in the terms the app acts on. */
+/** Why a call to Google (calendar or Drive) did not work, in the terms the app acts on. */
 export type CalErrorCode =
   | "cancelled"    // the user closed Google's sign-in
   | "offline"      // no connection, or Google did not answer
@@ -13,6 +13,7 @@ export type CalErrorCode =
   | "notSetUp"     // this build is not registered with Google (developer setup)
   | "noPlay"       // the phone has no Google Play services
   | "gone"         // the calendar or event no longer exists
+  | "full"         // the Google account has no storage left (backup)
   | "busy"         // Google asked HALO to slow down
   | "other";
 
@@ -35,7 +36,7 @@ export interface CalendarSource {
   signIn(): Promise<{ account: string; canWrite: boolean }>;
   /** On app start: still signed in? (no screen) */
   resume(): Promise<boolean>;
-  /** Sign out and remove HALO's access to the account. */
+  /** Sign out (the backup may go on using the account). */
   signOut(): Promise<void>;
   calendars(): Promise<GCalendar[]>;
   /** Events between two times, each instance of a repeating event on its own. */

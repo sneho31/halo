@@ -47,12 +47,13 @@ You have a report due on Friday. Here is the same week, twice:
 | **Help with starting** | Reminders, a focus timer with breaks, and an evening check-in that re-plans what is left. |
 | **Learns your pace** | After five timed tasks of a kind, your real pace replaces the standard safety margin. |
 | **On the home screen** | Three widgets: Now, Now and next, and Quick add with a microphone. |
+| **Backup** *(optional)* | Kept in a hidden folder of your own Google Drive, and back on a new phone in a few taps. |
 | **Google Calendar** *(optional)* | Plans around your events, and can show the plan in a separate HALO calendar. |
 
 ## Your plan is yours
 
 - No account, no ads, no analytics. Your tasks are stored on your phone.
-- Planning works offline. Voice, Google Calendar and the optional AI download are the main things that use the internet, and [PRIVACY.md](PRIVACY.md) lists every connection.
+- Planning works offline. Voice, Google Calendar, backup and the optional AI download are the main things that use the internet, and [PRIVACY.md](PRIVACY.md) lists every connection.
 - HALO is for Android only for now. The on-phone AI is an 806 MB download, and everything else works without it.
 
 ## Quick start
@@ -103,6 +104,7 @@ React Native, Expo SDK 58, TypeScript, SQLite with Drizzle, Zustand, Reanimated,
 |---|---|
 | [Architecture](docs/architecture.md) | How a sentence becomes a plan, the layers, and where data lives |
 | [Testing](docs/testing.md) | What is tested, how, and how to write a test |
+| [Backup](docs/backup.md) | What is saved in Google Drive, when, and how restoring works |
 | [Google Calendar](docs/calendar.md) | How syncing works, and setting up Google sign-in |
 | [Contributing](CONTRIBUTING.md) | Set-up, branches, pull requests, builds and releases |
 | [Privacy](PRIVACY.md) · [Security](SECURITY.md) | What stays on the phone, what doesn't, and reporting a problem |

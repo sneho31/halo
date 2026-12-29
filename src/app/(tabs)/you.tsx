@@ -8,6 +8,7 @@ import { fmtDur, fmtShort, WD } from "../../engine/time";
 import { Halo } from "../../mascot/Halo";
 import { weekReview } from "../../state/review";
 import { pendingEvents } from "../../calendar/rules";
+import { useBackup } from "../../backup/store";
 import { usePlan } from "../../state/store";
 import { SectionTitle, SettingsCard } from "../../ui/kit";
 import { Screen, ScreenTitle } from "../../ui/Screen";
@@ -15,6 +16,8 @@ import { feel } from "../../ui/feel";
 import { MODEL_BYTES, useModel } from "../../ai/model";
 import { checkNow, restartNow, useAppUpdate } from "../../ui/AppUpdate";
 import { SettingIcon, type SettingKind } from "../../ui/settings/SettingIcon";
+import { backupWhen } from "../../ui/settings/BackupSettings";
+import { useRealNow } from "../../ui/settings/CalendarSettings";
 import { type SectionId } from "../../ui/settings/Sections";
 import { useTheme } from "../../ui/ThemeProvider";
 import { withClock } from "../../ui/withClock";
@@ -96,6 +99,14 @@ function HaloRow() {
   return <Row icon="halo" to="halo" title="HALO" sub={ai || copy.you.haloSub} />;
 }
 
+/** Backup: when the last one was, or what it needs. */
+function BackupRow() {
+  const now = useRealNow();
+  const b = useBackup((s) => s.saved);
+  const sub = !b.on ? copy.backup.rowOff : b.status === "signIn" ? copy.backup.rowSignIn : b.status === "full" ? copy.backup.rowFull : b.at ? copy.backup.rowOn(backupWhen(b.at, now)) : copy.backup.rowSoon;
+  return <Row icon="backup" to="backup" title={copy.backup.section} sub={sub} />;
+}
+
 /** The app's version: how it got here, where an update stands, and a button to check or restart. */
 function VersionRow() {
   const { c } = useTheme();
@@ -167,6 +178,7 @@ function You() {
       <SectionTitle>{copy.you.appGroup}</SectionTitle>
       <SettingsCard>
         <HaloRow />
+        <BackupRow />
         <Row icon="look" to="look" title={copy.you.lookTitle}
           sub={`${THEMES[st.prefs.theme].name} · ${copy.you.mode[mode]} · ${st.prefs.clock === "12h" ? copy.you.clock12 : copy.you.clock24}`} />
         <VersionRow />

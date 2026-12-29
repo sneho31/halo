@@ -38,7 +38,14 @@ test("bedtime goes past midnight; a night that is too short or too long is corre
   }
 });
 
-test("the reminder question comes last, and back goes to the third question", () => {
+test("after the questions come reminders, then backup, and back goes the same way", () => {
   expect(previousStep("reminders", true)).toBe("q3");
+  expect(previousStep("backup", true)).toBe("reminders");
   expect(startStep("reminders", true)).toBe("reminders");
+});
+
+test("bringing a backup back: from hello, or from the backup question; afterwards there is nothing to go back to", () => {
+  expect(previousStep("restore", false)).toBe("hello");
+  expect(previousStep("restore", true)).toBe("backup");
+  expect(previousStep("reminders", true, true)).toBeNull();
 });

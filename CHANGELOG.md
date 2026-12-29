@@ -4,6 +4,13 @@ What changed for people who use HALO, newest first. Versions follow [Semantic Ve
 
 ## Unreleased
 
+### Added
+- **Backup to your Google Drive**: HALO keeps your tasks, sessions and settings in a hidden folder of your own account and brings them back on a new phone. Turn it on under You → Backup.
+- "I've used HALO before" on the first screen, to restore a backup instead of starting over.
+
+### Changed
+- Disconnecting the calendar signs HALO out of Google but no longer takes back its access, because that could delete a backup. You can remove the access in your Google account.
+
 ## 1.2.0 (2026-12-26)
 
 ### Added

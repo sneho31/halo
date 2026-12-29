@@ -1,6 +1,6 @@
 # Privacy
 
-*Applies to HALO 1.1. Last updated 24 December 2026.*
+*Applies to HALO 1.3. Last updated 29 December 2026.*
 
 HALO keeps your plan on your phone. There is no HALO account and no HALO server, the app has no ads, and it collects no analytics or crash reports. The team behind HALO can't see your tasks.
 
@@ -21,6 +21,7 @@ The sentences you type are read on the phone, by HALO's own rules and, if you do
 | **You speak a task** | The sound of your voice goes to your phone's speech service, which is usually Google's. Depending on the phone, it may be processed online. HALO gets the text back and doesn't keep the sound. | Your phone's speech service |
 | **You connect Google Calendar** | HALO signs in with your Google account and reads the calendars you turn on. | Google |
 | **You show your plan on your calendar** | Task names with their deadlines, and sessions if you choose that, are written to a separate "HALO" calendar in your Google account. | Google |
+| **You turn on backup** | Your tasks, sessions, fixed times, reminders, settings and what HALO learned about your task lengths, with your phone's model name. Calendar events are not included. | Your own Google Drive |
 | **You download the on-phone AI** | A normal file download (806 MB). Nothing about your tasks is sent. | Hugging Face |
 | **HALO checks for a new version** | The app version, the kind of device and a random ID for this installation. Nothing about your tasks. | Expo |
 | **Your phone makes a backup** | If Google backup is on in your phone's settings, Android includes HALO's database in it. That is everything in the list above, except the AI model. | Your own Google account |
@@ -33,6 +34,10 @@ Reminders, the focus timer and the widgets are made on the phone and send nothin
 
 HALO asks Google for two permissions: to read your calendars, and to manage only the calendars HALO itself creates. It can't change your own events. Event names are never given to the AI model, and calendar data is used only to plan around your events.
 
+## Backup to Google Drive
+
+Backup is off until you turn it on. HALO asks Google for one permission: to use a hidden folder in your Drive that belongs to HALO. It can't see your other files. While backup is on, HALO saves a copy there after changes and keeps up to three for each phone. The copies stay when you turn backup off or uninstall HALO, so you can restore them later.
+
 ## Permissions
 
 | Permission | Used for |
@@ -43,9 +48,11 @@ HALO asks Google for two permissions: to read your calendars, and to manage only
 
 ## Your choices
 
-- **Disconnect the calendar** under You → Calendar. HALO deletes the events it stored and gives up its access; you can also have it remove the HALO calendar.
+- **Disconnect the calendar** under You → Calendar. HALO deletes the events it stored and stops reading your calendar; you can also have it remove the HALO calendar.
+- **Turn off backup, or delete your backups from Google Drive**, under You → Backup.
+- **Take back HALO's access to your Google account** in your [Google account's connections](https://myaccount.google.com/connections). This may also delete the backups.
 - **Delete the AI model**, or **make HALO forget what it learned** about your task lengths, under You → HALO.
-- **Delete everything** by clearing the app's data or uninstalling it. A backup in your Google account is managed in your phone's backup settings.
+- **Delete everything** by clearing the app's data or uninstalling it. Backups in Google Drive are deleted under You → Backup. The phone's own backup is managed in your phone's backup settings.
 
 ## Changes and questions
 

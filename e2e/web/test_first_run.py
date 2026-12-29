@@ -13,6 +13,8 @@ def test_a_new_user_adds_a_first_task_and_sees_it_on_today(app):
     app.tap("Plan it")
     app.find("heading", 'Done. I planned 5 sessions for "Write report".')
     app.tap("Later")
+    app.tap("Not now")  # reminders
+    app.sees("Keep your plan safe?")
     app.tap("Not now")
     app.find("tab", "Today")
     app.find("button", "Write report", starts=True)
@@ -34,6 +36,8 @@ def test_the_plan_keeps_work_hours_free_after_the_three_questions(app):
     app.tap("Next")
     app.tap("Definitely a morning person", role="radio")
     app.tap("Done")
+    app.tap("Not now")  # reminders
+    app.sees("Keep your plan safe?")
     app.tap("Not now")
     app.open_task("Write report")
     sessions = app.wait(lambda: app.names("button", "Session "), "the sessions")

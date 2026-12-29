@@ -16,6 +16,7 @@ def test_a_new_user_adds_a_first_task_and_allows_reminders(app):
     app.tap("Later")
     app.tap("Yes, remind me")
     app.allow()
+    app.tap("Not now")  # backup
     app.find("Write report", starts=True)
     app.tap("You")
     app.gone("Reminders. Off")

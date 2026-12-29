@@ -1,7 +1,7 @@
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState, type ReactNode } from "react";
-import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
-import Animated, { useAnimatedStyle, type AnimatedStyle } from "react-native-reanimated";
+import { useEffect, useState } from "react";
+import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import Svg, { Circle, Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useShallow } from "zustand/react/shallow";
@@ -15,10 +15,10 @@ import { stage, useIntroPlayed } from "../launch/stage";
 import { Halo } from "../mascot/Halo";
 import { palFor } from "../mascot/pal";
 import type { HaloState } from "../mascot/types";
+import { useBackup } from "../backup/store";
 import { usePlan } from "../state/store";
 import { AddForm } from "../ui/AddForm";
 import { Pill } from "../ui/kit";
-import { KeyboardScroll } from "../ui/KeyboardScroll";
 import { LaterBed } from "../ui/LaterBed";
 import { Steps } from "../ui/Steps";
 import { inTwo, TallTitle } from "../ui/TallTitle";
@@ -27,18 +27,18 @@ import { endAt, startAt, type Span } from "../ui/timeText";
 import { mix } from "../ui/color";
 import { useTheme } from "../ui/ThemeProvider";
 import { Button } from "../ui/Button";
-import { paletteFor, space, TOUCH } from "../ui/theme";
+import { paletteFor, TOUCH } from "../ui/theme";
+import { BringBack, KeepSafe, sayRestored } from "./BackupSteps";
+import { Big, Frame, GAP } from "./parts";
 import { previousStep, fixSleep, type Step } from "./steps";
 
 const go = (step: Step) => usePlan.getState().setWelcome(step);
-const finish = () => go("done");
+const finish = () => { go("done"); sayRestored(); };
+/** The last question is about backup; whoever just restored one, or turned it on, is done. */
+const afterReminders = () => { if (useBackup.getState().saved.on) finish(); else go("backup"); };
 
 /** Change an answer and re-plan from scratch, so the small plan on screen follows every answer. */
 const answer = (patch: Partial<Profile>, field: string) => usePlan.getState().updateProfile(patch, [field], true);
-
-function Big({ children, onPress, ghost }: { children: string; onPress: () => void; ghost?: boolean }) {
-  return <Button size="lg" kind={ghost ? "ghost" : "fill"} onPress={onPress}>{children}</Button>;
-}
 
 function Says({ children, state = "explaining" }: { children: string; state?: HaloState }) {
   const { c } = useTheme();
@@ -78,16 +78,6 @@ function MiniPlan({ max }: { max?: number }) {
   );
 }
 
-function Frame({ children, foot, footStyle }: { children: ReactNode; foot?: ReactNode; footStyle?: AnimatedStyle<ViewStyle> }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={{ flex: 1 }}>
-      <KeyboardScroll contentContainerStyle={[s.frame, { paddingTop: insets.top }]}>{children}</KeyboardScroll>
-      {foot && <Animated.View style={[s.foot, { paddingBottom: insets.bottom + 16 }, footStyle]}>{foot}</Animated.View>}
-    </View>
-  );
-}
-
 /**
  * The first screen. On the very first launch HALO lands here (src/launch): he arrives already smiling, so he picks up
  * the happy mood where the launch left it, and the text comes in as he lands.
@@ -103,7 +93,7 @@ function Hello() {
   // his shadow on the page
   const ground = mix(c.bg, mode === "light" ? on.body : "#FFFFFF", mode === "light" ? 0.15 : 0.13);
   return (
-    <Frame footStyle={t2} foot={<><Big onPress={() => go("task")}>{copy.addFirst}</Big><Big ghost onPress={finish}>{copy.skip}</Big></>}>
+    <Frame footStyle={t2} foot={<><Big onPress={() => go("task")}>{copy.addFirst}</Big><Big ghost onPress={() => go("restore")}>{copy.usedBefore}</Big><Big ghost onPress={finish}>{copy.skip}</Big></>}>
       <View style={s.center}>
         <View style={s.home}>
           {mode === "light" && (
@@ -255,9 +245,13 @@ function Reminders() {
   const { t, mine } = useFirst();
   const first = [...mine].sort((a, b) => a.start - b.start)[0];
   const [busy, setBusy] = useState(false);
-  const yes = async () => { setBusy(true); await usePlan.getState().turnOnReminders("both"); finish(); };
+  const { setPref, turnOnReminders } = usePlan.getState();
+  // someone who restored a backup keeps the reminders they had chosen
+  const had = usePlan(useShallow((x) => ({ sessions: x.prefs.remindSessions, checkin: x.prefs.remindCheckin })));
+  const yes = async () => { setBusy(true); await turnOnReminders(had.sessions === had.checkin ? "both" : had.sessions ? "sessions" : "checkin"); afterReminders(); };
+  const no = () => { if (had.sessions) setPref("remindSessions", false); if (had.checkin) setPref("remindCheckin", false); afterReminders(); };
   return (
-    <Frame foot={<><Big onPress={busy ? () => {} : yes}>{remind.yes}</Big><Big ghost onPress={finish}>{remind.notNow}</Big></>}>
+    <Frame foot={<><Big onPress={busy ? () => {} : yes}>{remind.yes}</Big><Big ghost onPress={no}>{remind.notNow}</Big></>}>
       <TallTitle above={insets.top + GAP} halo="hello" title={remind.ask} sub={remind.askSub} />
       <View accessible accessibilityLabel="Example reminder" style={[s.note, { backgroundColor: c.surface, borderColor: c.line }]}>
         <View style={s.noteApp}>
@@ -273,36 +267,37 @@ function Reminders() {
   );
 }
 
-/** First launch: hello → first task → its plan → three questions → reminders, with the plan updating as you answer. */
+/** First launch: hello → first task → its plan → three questions → reminders → backup, with the plan updating as you answer. */
 export function Welcome() {
   const { c, mode } = useTheme();
   const { step, hasTasks } = usePlan(useShallow((x) => ({ step: x.welcome, hasTasks: x.tasks.length > 0 })));
+  const backedUp = useBackup((x) => x.saved.on);
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      const prev = previousStep(step, hasTasks);
+      const prev = previousStep(step, hasTasks, backedUp);
       if (prev) go(prev);
       return !!prev;
     });
     return () => sub.remove();
-  }, [step, hasTasks]);
+  }, [step, hasTasks, backedUp]);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={mode === "light" ? "dark" : "light"} />
       {step === "hello" && <Hello />}
+      {step === "restore" && <BringBack onFresh={() => (hasTasks ? finish() : go("task"))} onRestored={(allowed) => (allowed ? finish() : go("reminders"))} />}
       {step === "task" && <FirstTask />}
       {step === "preview" && <Preview />}
       {step === "q1" && <Question key="q1" q={1} />}
       {step === "q2" && <Question key="q2" q={2} />}
       {step === "q3" && <Question key="q3" q={3} />}
       {step === "reminders" && <Reminders />}
+      {step === "backup" && <KeepSafe onDone={finish} onFound={() => go("restore")} />}
     </View>
   );
 }
 
 const B = "PlusJakartaSans_700Bold", X = "PlusJakartaSans_800ExtraBold", M = "PlusJakartaSans_500Medium";
-const GAP = 14;
 const s = StyleSheet.create({
-  frame: { flexGrow: 1, paddingHorizontal: space.screen, paddingBottom: 24, gap: GAP }, foot: { paddingHorizontal: space.screen, paddingTop: 10, gap: 6 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 }, live: { gap: GAP, paddingTop: 20 },
   display: { marginTop: 10, fontSize: 30, lineHeight: 36, fontFamily: X },
   lead: { fontSize: 16, lineHeight: 24, textAlign: "center", fontFamily: M }, small: { fontSize: 13.5, lineHeight: 19, fontFamily: M },

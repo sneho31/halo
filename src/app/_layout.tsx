@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { watchBackup } from "../backup/store";
 import { getDb, initDb } from "../db/client";
 import { hideLive, liveSupported, showLive } from "../../modules/halo-live";
 import { useModelWatch } from "../ai/model";
@@ -35,12 +36,14 @@ function usePlanLifecycle(): { ready: boolean; failed: boolean; retry: () => voi
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
     let sub: { remove: () => void } | undefined;
+    let unwatch: (() => void) | undefined;
     initDb().then(() => {
       const { load, tick } = usePlan.getState();
       // development only: open the web preview with ?demo=1 to fill in a realistic week
       if (__DEV__ && typeof window !== "undefined" && window.location?.search?.includes("demo=1")) seedDemo(getDb(), appNow());
       load();
       usePlan.getState().askLater();
+      unwatch = watchBackup();
       setReady(true);
       timer = setInterval(tick, 30_000);
       // the calendar is read on opening and on coming back (at most every few minutes), never blocking the screen
@@ -51,7 +54,7 @@ function usePlanLifecycle(): { ready: boolean; failed: boolean; retry: () => voi
       setFailed(true);
       setReady(true);
     });
-    return () => { if (timer) clearInterval(timer); sub?.remove(); };
+    return () => { if (timer) clearInterval(timer); sub?.remove(); unwatch?.(); };
   }, [attempt]);
   return { ready, failed, retry: () => { setFailed(false); setReady(false); setAttempt((n) => n + 1); } };
 }
