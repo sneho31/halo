@@ -8,6 +8,7 @@
 */
 import { addDays, minutesOfDay, startOfDay } from "../engine/time";
 import type { Task } from "../engine/types";
+import { plainTimes } from "./plainTimes";
 import { parseTask } from "./ruleParser";
 
 export type Part = "day" | "morning" | "afternoon" | "evening";
@@ -25,7 +26,7 @@ const EVENT_TITLE = (w: string) => w.replace(/'s/, "'s").replace(/^./, (c) => c.
 
 /** Which day the words name (today, tonight, tomorrow, a weekday, a date), or null. */
 function dayIn(text: string, now: number): number | null {
-  const t = text.toLowerCase();
+  const t = plainTimes(text, now).text.toLowerCase();   // "the day after tomorrow" is not tomorrow
   if (/\b(today|tonight|this (evening|morning|afternoon))\b/.test(t)) return startOfDay(now);
   if (/\btomorrow\b/.test(t)) return addDays(startOfDay(now), 1);
   const p = parseTask(`x ${text}`, now);

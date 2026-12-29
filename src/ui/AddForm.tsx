@@ -144,8 +144,12 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
 
   const fixed = p?.commitment;
   const isTask = !!p && !fixed;
-  const deadline = edit.deadline ?? p?.deadline;
-  const dated = edit.deadline != null || p?.deadlineState === "solid";
+  // only a reminder: a name, a day and a time. Nothing to plan, so no length either
+  const rem = isTask && !firstRun && (remind ?? !!rules?.remind);
+  // no day said: a reminder is for today, so he only asks for its time
+  const forToday = rem && edit.deadline == null && p.deadline == null;
+  const deadline = forToday ? atMinutes(startOfDay(now), DAY_END) : edit.deadline ?? p?.deadline;
+  const dated = forToday || edit.deadline != null || p?.deadlineState === "solid";
   const unsureDate = isTask && !dated && deadline != null;   // "next week", or a day that has passed: he asks
   const estimate = edit.estimate ?? p?.estimate;
   const guessed = edit.estimate == null && p?.effortState === "assumed";
@@ -153,8 +157,6 @@ export function AddForm({ prefill, voice, firstRun, onDone }: { /** First run: a
   const total = estimate != null ? corrected({ estimate, effortSource: "words" } as Task) : 0;
   const span = times ?? { start: fixed?.start ?? 540, end: fixed?.end ?? 600 };
   const timeGuessed = !!fixed?.timeAssumed && !times;
-  // only a reminder: a name, a day and a time. Nothing to plan, so no length either
-  const rem = isTask && !firstRun && (remind ?? !!rules?.remind);
   const timed = deadline != null && dueMinutes(deadline) !== DAY_END, late = timed && deadline <= now;
   const leads = rem && timed ? leadsFor(deadline, now) : [];
   const before = lead != null && leads.includes(lead) ? lead : rem && timed ? usualLead(p.title, deadline, now) : 0;
