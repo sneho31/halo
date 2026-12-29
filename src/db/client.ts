@@ -17,8 +17,21 @@ const NAME = "halo.db";
  * On web the database runs in a worker that needs a moment to load; on the phone this resolves at once.
  */
 export async function initDb(): Promise<void> {
-  if (Platform.OS === "web") await openDatabaseAsync(NAME);
+  if (Platform.OS === "web") await openOnWeb();
   getDb();
+}
+
+/** Right after a reload the page before still holds the file for a moment, so wait for it to let go. */
+async function openOnWeb(): Promise<void> {
+  for (let left = 10; ; left--) {
+    try {
+      await openDatabaseAsync(NAME);
+      return;
+    } catch (e) {
+      if (left === 0) throw e;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
 }
 
 /** The app's database, opened once and migrated on first use. */
