@@ -15,6 +15,8 @@ export function addDays(ms: number, n: number): number { const d = new Date(ms);
 export function atMinutes(dayMs: number, minutes: number): number { const d = new Date(startOfDay(dayMs)); d.setMinutes(minutes); return d.getTime(); }
 export function minutesOfDay(ms: number): number { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); }
 export function weekday(ms: number): number { return new Date(ms).getDay(); }
+/** The day this weekday comes next: today when it is that weekday. */
+export function nextWeekday(now: number, wd: number): number { return addDays(startOfDay(now), (wd - weekday(now) + 7) % 7); }
 export function dayKey(ms: number): string { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 export function sameDay(a: number, b: number): boolean { return dayKey(a) === dayKey(b); }
 export function daysBetween(a: number, b: number): number { return Math.round((startOfDay(b) - startOfDay(a)) / (24 * HOUR)); }

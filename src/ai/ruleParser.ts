@@ -2,7 +2,9 @@
    fill the gaps later; until then a small keyword list guesses, and its answers are marked "my guess". */
 
 import type { TaskType } from "../engine/types";
-import { addDays, atMinutes, dayKey, minutesOfDay, mondayOf, sameDay, startOfDay, weekday } from "../engine/time";
+import { addDays, atMinutes, dayKey, minutesOfDay, mondayOf, nextWeekday, sameDay, startOfDay } from "../engine/time";
+import { MON_RE, MONTH, REL, REL_RE, WD_RE, WEEKDAYS } from "./dateWords";
+import { plainTimes } from "./plainTimes";
 
 export type ChipState = "solid" | "assumed" | "check";
 export type Range = [number, number];
@@ -28,21 +30,6 @@ export interface Parsed {
   commitment?: { days: number[]; start: number; end: number; date?: string; timeAssumed?: boolean };
 }
 
-const WEEKDAYS: Record<string, number> = {
-  sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tues: 2, tue: 2, wednesday: 3, wed: 3,
-  thursday: 4, thurs: 4, thur: 4, thu: 4, friday: 5, fri: 5, saturday: 6, sat: 6,
-  // common misspellings, so "by wensday" is still a date
-  mondy: 1, monady: 1, tuseday: 2, tusday: 2, teusday: 2, wensday: 3, wendsday: 3, wednsday: 3, wedensday: 3, wednesay: 3,
-  thurday: 4, thrusday: 4, thursady: 4, firday: 5, fridy: 5, saterday: 6, satuday: 6, saturaday: 6, sundy: 0,
-};
-const WD_RE = Object.keys(WEEKDAYS).sort((a, b) => b.length - a.length).join("|");
-/** Short and misspelled ways to say today, tonight and tomorrow. */
-const REL: Record<string, "today" | "tonight" | "tomorrow"> = {
-  today: "today", tdy: "today", "2day": "today", tonight: "tonight", tonite: "tonight", "2nite": "tonight",
-  tomorrow: "tomorrow", tmrw: "tomorrow", tmr: "tomorrow", tmrow: "tomorrow", tmw: "tomorrow", tomorow: "tomorrow",
-  tommorow: "tomorrow", tommorrow: "tomorrow", tomorrrow: "tomorrow", "2moro": "tomorrow", "2morrow": "tomorrow",
-};
-const REL_RE = [...Object.keys(REL), "yesterday"].sort((a, b) => b.length - a.length).join("|");
 
 /** Typos in common task words, fixed in the title at once (the on-phone AI fixes the rest). Never changes a highlight. */
 const TYPOS: Record<string, string> = {
@@ -94,11 +81,6 @@ export const withoutRemind = (name: string) => name.replace(/^\s*(?:(?:can|could
 /** A typed or spoken sentence without its small words ("I gotta", "which will take", "is due"), so the name comes out clean. */
 export const tidyWords = (text: string) => SMALL_WORDS.reduce((t, [find, put]) => t.replace(find, put), text.replace(/[’`]/g, "'"));
 
-const MONTH: Record<string, number> = {
-  january: 0, jan: 0, february: 1, feb: 1, march: 2, mar: 2, april: 3, apr: 3, may: 4, june: 5, jun: 5, july: 6, jul: 6,
-  august: 7, aug: 7, september: 8, sept: 8, sep: 8, october: 9, oct: 9, november: 10, nov: 10, december: 11, dec: 11,
-};
-const MON_RE = "january|february|march|april|june|july|august|september|october|november|december|sept|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
 
 const endOfDay = (day: number) => atMinutes(day, 23 * 60 + 59);
 
@@ -109,12 +91,6 @@ const WORD_NUM: Record<string, number> = {
 const NUM_RE = "a couple of|a couple|a few|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty[- ]five|forty|fifty|ninety";
 /** Before this time it is still "last night": "Friday" said at 1:30 on a Friday means the coming day, not next week. */
 const DAY_TURNS = 5 * 60;
-
-function nextWeekday(now: number, wd: number): number {
-  const today = startOfDay(now);
-  const diff = (wd - weekday(today) + 7) % 7;
-  return addDays(today, diff);
-}
 
 function parseClock(h: string, m?: string, ap?: string): number {
   let hour = Number(h) % 24;
@@ -130,9 +106,11 @@ const BARE_HOUR = new RegExp(`(?<!\\blook(?:ing)?\\s+)\\bat\\s+([01]?\\d|2[0-3])
 /** The part of the day in "tomorrow morning", "in the evening", "tonight". Not in "the morning report". */
 const DAY_PART = new RegExp(`\\b(?:(?:in the|this|at|${DAY_WORDS})\\s+(?:early\\s+)?(morning|afternoon|evening|night)|(tonight|tonite|2nite))\\b`, "i");
 
+const partOfDay = (text: string) => { const part = DAY_PART.exec(text); return (part?.[1] ?? (part ? "night" : "")).toLowerCase(); };
+
 /** Minutes for an hour said alone. The part of the day decides; without one, "at 8" said at 14:00 for today is 20:00. */
 function parseBareHour(h: string, text: string, today: boolean, now: number): number {
-  const hour = Number(h), part = DAY_PART.exec(text), word = (part?.[1] ?? (part ? "night" : "")).toLowerCase();
+  const hour = Number(h), word = partOfDay(text);
   if (hour === 0 || hour > 12) return hour * 60;
   if (word === "morning") return (hour % 12) * 60;
   if (word === "afternoon") return (hour % 12 + 12) * 60;
@@ -339,7 +317,11 @@ function scan(text: string, now: number, remind = false) {
     const tod = /\b(?:(?:at|by|before)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(text) ?? /\b(?:at|by|before)\s+(\d{1,2}):(\d{2})\b/i.exec(text);
     const bare = tod ? null : BARE_HOUR.exec(text), time = tod ?? bare;
     if (time) {
-      const mins = bare ? parseBareHour(bare[1], text, deadline == null || sameDay(deadline, now), now) : parseClock(time[1], time[2], time[3]?.toLowerCase());
+      const today = deadline == null || sameDay(deadline, now);
+      // "tomorrow morning at 6:30": the part of the day decides here too
+      const mins = bare ? parseBareHour(bare[1], text, today, now)
+        : !time[3] && partOfDay(text) ? parseBareHour(time[1], text, today, now) + Number(time[2] ?? 0)
+        : parseClock(time[1], time[2], time[3]?.toLowerCase());
       if (deadline != null) deadline = atMinutes(startOfDay(deadline), mins);
       else {
         const today = atMinutes(startOfDay(now), mins);
@@ -376,7 +358,9 @@ function scan(text: string, now: number, remind = false) {
   return { rest, hl, said, estimate, deadline, deadlineState, past, urgent, commitment };
 }
 
-export function parseTask(text: string, now: number): Parsed {
+export function parseTask(typed: string, now: number): Parsed {
+  // "9:00 a.m.", "half past five" and the like are read in one plain form; the places given back are those in the sentence as typed
+  const { text, back } = plainTimes(typed, now);
   const asked = REMIND.test(text);
   const { hl, said, deadline, deadlineState, past, urgent, commitment, ...all } = scan(text, now, asked);
   // the name comes from the sentence without its small words; everything else from the sentence as typed
@@ -404,7 +388,7 @@ export function parseTask(text: string, now: number): Parsed {
   return {
     kind: commitment ? "commitment" : "task",
     title, deadline, deadlineState, past, estimate, effortState, urgent, type,
-    highlights: mergeRanges(hl), said, unnamed: !fixed || undefined, commitment,
+    highlights: mergeRanges(hl.map(back)), said: Object.fromEntries(Object.entries(said).map(([k, r]) => [k, back(r)])), unnamed: !fixed || undefined, commitment,
     ...(asked && !commitment && effortState === "assumed" ? { remind: true } : {}),
   };
 }
