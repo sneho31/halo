@@ -401,6 +401,35 @@ test("any task can be made a reminder with the button; without a time he asks fo
   expect(listTasks(mockDb)).toEqual([]);
 });
 
+test("a reminder without a day is for today; another day can still be tapped", async () => {
+  await open();
+  await type("Remind me to bring back my jacket");
+  asks("What time is the reminder for?");
+  expect(box(/^Day: Today/)).toBeTruthy();
+  await tap("6\u00a0PM");
+  asks("I'll remind you today at 6\u00a0PM.");
+  await tap(/^Day: Today/);
+  await tap("Tomorrow");
+  await tap("Set reminder");
+  expect(mine()).toEqual([["Bring back my jacket", "Wed Dec 23 2026 18:00", 0]]);
+});
+
+test("a spoken time and no day: nothing left to ask", async () => {
+  await open();
+  await type("Remind me to bring back my jacket at 3 P.M");
+  asks("I'll remind you today at 3\u00a0PM.");
+  await tap("Set reminder");
+  expect(mine()).toEqual([["Bring back my jacket", "Tue Dec 22 2026 15:00", 0]]);
+});
+
+test("a task without a day is still asked about", async () => {
+  await open();
+  await type("Bring back my jacket");
+  expect(screen.queryByRole("button", { name: /^Day: Today|^Due: Today/ })).toBeNull();
+  await tap("Plan it");
+  expect(listTasks(mockDb)).toEqual([]);
+});
+
 test("the button can be turned off again: then it is a task like any other", async () => {
   await open();
   await type("Remind me to water the plants tomorrow at 9am");
